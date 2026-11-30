@@ -61,14 +61,16 @@
   };
 
   // ==================== APP STATE ====================
+  // When hosted on GitHub Pages, connect directly to the dedicated Hong Kong WSS backend!
+  const REMOTE_WSS_URL = 'wss://farkle.8.218.176.129.sslip.io';
   const USE_P2P =
     location.protocol === 'file:' ||
-    location.hostname.endsWith('github.io') ||
     new URLSearchParams(location.search).get('p2p') === '1';
 
   let scene3d = null;
   let mode = null; // 'online' | 'ai'
   let ws = null;
+  let wsPingTimer = null;
   let p2p = null;
   let yourIndex = 0;
   let roomState = null;
@@ -378,13 +380,31 @@
     if (ws) {
       try { ws.close(); } catch {}
     }
+    if (wsPingTimer) {
+      clearInterval(wsPingTimer);
+      wsPingTimer = null;
+    }
 
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}`);
+    const wsUrl = location.hostname.endsWith('github.io')
+      ? REMOTE_WSS_URL
+      : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+    ws = new WebSocket(wsUrl);
 
-    ws.onopen = () => onOpen();
+    ws.onopen = () => {
+      // Keep-alive heartbeat every 25s so mobile networks/proxies don't drop idle sockets
+      wsPingTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'ping' }));
+        }
+      }, 25000);
+      onOpen();
+    };
     ws.onerror = () => showToast('连接服务器失败，请稍后重试');
     ws.onclose = () => {
+      if (wsPingTimer) {
+        clearInterval(wsPingTimer);
+        wsPingTimer = null;
+      }
       if (mode === 'online' && roomState && roomState.game.phase !== 'gameover') {
         showToast('与服务器断开连接');
       }
