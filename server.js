@@ -184,6 +184,8 @@ wss.on('connection', (ws) => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: text }));
     };
 
+    if (msg.type === 'ping') return;
+
     if (msg.type === 'create_room') {
       const name = String(msg.name || '酒馆客1').trim().slice(0, 12) || '酒馆客1';
       const target = Farkle.TARGET_OPTIONS.includes(Number(msg.targetScore))
