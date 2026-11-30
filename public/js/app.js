@@ -1,16 +1,6 @@
 (function () {
   'use strict';
 
-  const PIP_MAP = {
-    1: [5],
-    2: [3, 7],
-    3: [3, 5, 7],
-    4: [1, 3, 7, 9],
-    5: [1, 3, 5, 7, 9],
-    6: [1, 3, 4, 6, 7, 9],
-  };
-
-  // ==================== DOM REFS ====================
   const $ = (id) => document.getElementById(id);
 
   const views = {
@@ -47,15 +37,11 @@
     pturn: [$('pturn-0'), $('pturn-1')],
     pbar: [$('pbar-0'), $('pbar-1')],
 
+    canvasHost: $('canvas-3d-host'),
     statusBanner: $('status-banner'),
-    cupWrapper: $('cup-wrapper'),
-    cupSvg: document.querySelector('.dice-cup-svg'),
-    cupShadow: document.querySelector('.cup-shadow'),
-    cupPrompt: $('cup-prompt'),
-    rolledDiceArea: $('rolled-dice-area'),
+    dramaticStamp: $('dramatic-stamp'),
     selectionBar: $('selection-bar'),
     selectionText: $('selection-text'),
-    keptDiceList: $('kept-dice-list'),
     turnScoreValue: $('turn-score-value'),
 
     btnRoll: $('btn-roll'),
@@ -67,8 +53,7 @@
     rulesModal: $('rules-modal'),
     btnCloseRules: $('btn-close-rules'),
     gameoverModal: $('gameover-modal'),
-    gameoverEmoji: $('gameover-emoji'),
-    gameoverTitle: $('gameover-title'),
+    gameoverBanner: $('gameover-banner'),
     gameoverDesc: $('gameover-desc'),
     gameoverScores: $('gameover-scores'),
     rematchTargets: $('rematch-targets'),
@@ -83,6 +68,7 @@
     location.hostname.endsWith('github.io') ||
     new URLSearchParams(location.search).get('p2p') === '1';
 
+  let scene3d = null;
   let mode = null; // 'online' | 'ai'
   let ws = null;
   let p2p = null;
@@ -92,119 +78,41 @@
   let rematchTarget = 4000;
 
   let isRollingAnim = false;
+  let isHolding = false;
   let holdTimer = null;
   let holdStartTime = 0;
-  let isHolding = false;
   let lastPointer = null;
   let lastRattleSoundTime = 0;
   let lastRemoteSendTime = 0;
   let remoteSettleTimer = null;
-  let diceRotations = [];
-  let pendingReveal = false;
+  let stampTimer = null;
   let aiTimers = [];
   let toastTimer = null;
-
-  // ==================== SPRING-DAMPER CUP PHYSICS ====================
-  const cupPhys = {
-    x: 0, y: 0, rot: 0,
-    vx: 0, vy: 0, vrot: 0,
-    liftY: 0,
-    targetLiftY: 0,
-    running: false,
-  };
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }
 
-  function startCupPhysicsLoop() {
-    if (cupPhys.running) return;
-    cupPhys.running = true;
-    const step = () => {
-      if (!cupPhys.running) return;
-      const stiffness = 0.2;
-      const damping = 0.76;
-
-      cupPhys.vx = (cupPhys.vx - cupPhys.x * stiffness) * damping;
-      cupPhys.vy = (cupPhys.vy - cupPhys.y * stiffness) * damping;
-      cupPhys.vrot = (cupPhys.vrot - cupPhys.rot * stiffness) * damping;
-
-      cupPhys.x = clamp(cupPhys.x + cupPhys.vx, -46, 46);
-      cupPhys.y = clamp(cupPhys.y + cupPhys.vy, -38, 28);
-      cupPhys.rot = clamp(cupPhys.rot + cupPhys.vrot, -34, 34);
-      cupPhys.liftY += (cupPhys.targetLiftY - cupPhys.liftY) * 0.22;
-
-      if (els.cupSvg) {
-        els.cupSvg.style.transform =
-          `translate3d(${cupPhys.x.toFixed(1)}px, ${(cupPhys.y + cupPhys.liftY).toFixed(1)}px, 0) rotate(${cupPhys.rot.toFixed(1)}deg)`;
-      }
-      if (els.cupShadow) {
-        const liftFactor = clamp(1 + (cupPhys.y + cupPhys.liftY) / 140, 0.72, 1.08);
-        els.cupShadow.style.transform =
-          `translate3d(${(cupPhys.x * 0.65).toFixed(1)}px, 60px, 0) scale(${liftFactor.toFixed(2)})`;
-        els.cupShadow.style.opacity = clamp(0.5 * liftFactor, 0.24, 0.58).toFixed(2);
-      }
-
-      const settled =
-        Math.abs(cupPhys.x) < 0.2 &&
-        Math.abs(cupPhys.y) < 0.2 &&
-        Math.abs(cupPhys.rot) < 0.2 &&
-        Math.abs(cupPhys.vx) < 0.15 &&
-        Math.abs(cupPhys.vy) < 0.15 &&
-        Math.abs(cupPhys.liftY - cupPhys.targetLiftY) < 0.2;
-
-      if (settled && cupPhys.targetLiftY === 0 && !isHolding && !ShakeController.isShaking) {
-        cupPhys.running = false;
-        if (els.cupSvg) els.cupSvg.style.transform = '';
-        if (els.cupShadow) {
-          els.cupShadow.style.transform = '';
-          els.cupShadow.style.opacity = '';
-        }
-        return;
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
-
-  function stopCupPhysics() {
-    cupPhys.running = false;
-    cupPhys.x = cupPhys.y = cupPhys.rot = 0;
-    cupPhys.vx = cupPhys.vy = cupPhys.vrot = 0;
-    cupPhys.liftY = cupPhys.targetLiftY = 0;
-    if (els.cupSvg) els.cupSvg.style.transform = '';
-    if (els.cupShadow) {
-      els.cupShadow.style.transform = '';
-      els.cupShadow.style.opacity = '';
+  function ensureScene3D() {
+    if (!scene3d && typeof TavernScene3D === 'function') {
+      scene3d = new TavernScene3D(els.canvasHost, {
+        onDieClick: (idx) => handleDieTap(idx),
+        onCupPointerDown: (e) => startHoldShake(e),
+      });
     }
-    els.cupWrapper.classList.remove('physics-active');
-  }
-
-  function applyCupMotion(ax, ay, intensity, playAudio = true) {
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'slamming');
-    els.cupWrapper.classList.add('physics-active');
-    cupPhys.targetLiftY = -16 - intensity * 10;
-
-    cupPhys.vx += clamp(ax * 2.1, -30, 30);
-    cupPhys.vy += clamp(-ay * 1.5, -24, 24);
-    cupPhys.vrot += clamp(ax * 1.75, -24, 24);
-    startCupPhysicsLoop();
-
-    if (playAudio) {
-      const now = Date.now();
-      const minGap = Math.round(145 - intensity * 85); // 60ms when hard, 145ms when gentle
-      if (now - lastRattleSoundTime >= minGap) {
-        lastRattleSoundTime = now;
-        SoundFX.playMotionClick(intensity);
-      }
+    if (scene3d && scene3d.resize) {
+      requestAnimationFrame(() => scene3d.resize());
     }
+    return scene3d;
   }
 
-  // ==================== HELPERS ====================
   function showView(name) {
     Object.keys(views).forEach((k) => {
       views[k].classList.toggle('active', k === name);
     });
+    if (name === 'game') {
+      ensureScene3D();
+    }
   }
 
   function showToast(msg, duration = 2200) {
@@ -212,6 +120,20 @@
     els.toast.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toast.classList.add('hidden'), duration);
+  }
+
+  function showDramaticStamp(text, isHotDice = false, duration = 1800) {
+    els.dramaticStamp.textContent = text;
+    els.dramaticStamp.className = 'dramatic-stamp' + (isHotDice ? ' hotdice-stamp' : '');
+    if (stampTimer) clearTimeout(stampTimer);
+    stampTimer = setTimeout(() => {
+      els.dramaticStamp.classList.add('hidden');
+    }, duration);
+  }
+
+  function hideDramaticStamp() {
+    if (stampTimer) clearTimeout(stampTimer);
+    els.dramaticStamp.classList.add('hidden');
   }
 
   function getPlayerName() {
@@ -240,77 +162,62 @@
     return false;
   }
 
-  // ==================== CUP ANIMATIONS (KCD PACING) ====================
-  function showCupIdle(promptText) {
-    stopCupPhysics();
-    els.cupWrapper.classList.remove('hidden-cup', 'slamming');
-    els.cupWrapper.classList.add('idle-pulse');
-    els.cupPrompt.textContent = promptText || '摇晃手机 或 按住晃动骰盅';
+  // ==================== 3D CUP MOTION & AUDIO ====================
+  function driveCupMotion(ax, ay, intensity, playAudio = true) {
+    const s = ensureScene3D();
+    if (s) s.applyCupMotion(ax, ay, intensity);
+
+    if (playAudio) {
+      const now = Date.now();
+      const minGap = Math.round(145 - intensity * 85);
+      if (now - lastRattleSoundTime >= minGap) {
+        lastRattleSoundTime = now;
+        SoundFX.playMotionClick(intensity);
+      }
+    }
   }
 
   function pulseRemoteCupMotion(ax, ay, intensity = 0.65) {
-    els.rolledDiceArea.innerHTML = '';
-    els.cupPrompt.textContent = '对手摇骰中...';
+    const s = ensureScene3D();
+    if (s) s.clearRolledDice();
+    els.statusBanner.textContent = '对手摇骰中...';
     const useAx = ax || (Math.random() > 0.5 ? 1 : -1) * (6 + intensity * 10);
     const useAy = ay || (Math.random() * 8 - 4);
-    applyCupMotion(useAx, useAy, intensity, true);
+    driveCupMotion(useAx, useAy, intensity, true);
 
     if (remoteSettleTimer) clearTimeout(remoteSettleTimer);
     remoteSettleTimer = setTimeout(() => {
-      cupPhys.targetLiftY = 0;
-    }, 320);
-  }
-
-  function playSlamAndOpen(diceCount, onOpened) {
-    isRollingAnim = true;
-    stopCupPhysics();
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse');
-    els.cupWrapper.classList.add('slamming');
-    els.cupPrompt.textContent = '落盅...';
-    SoundFX.playCupSlam();
-
-    // Weighty slam (260ms) + dramatic anticipation settle beat (260ms) -> smooth lift & scatter
-    setTimeout(() => {
-      els.cupPrompt.textContent = '开盅！';
-    }, 280);
-
-    setTimeout(() => {
-      els.cupWrapper.classList.remove('slamming');
-      els.cupWrapper.classList.add('hidden-cup');
-      SoundFX.playCupOpen(diceCount);
-      pendingReveal = true;
-      isRollingAnim = false;
-      if (typeof onOpened === 'function') onOpened();
-    }, 520);
+      if (scene3d) scene3d.relaxCup();
+    }, 340);
   }
 
   function runQuickShakeAndCommit() {
     if (!canLocalPlayerRoll()) return;
     SoundFX.unlock();
     isRollingAnim = true;
-    els.rolledDiceArea.innerHTML = '';
-    els.cupPrompt.textContent = '摇骰中...';
+    hideDramaticStamp();
+    if (scene3d) scene3d.clearRolledDice();
+    els.statusBanner.textContent = '摇骰中...';
 
-    // Organic unhurried 4-beat shake (~680ms) before slamming
     const beats = [
-      { t: 0,   ax: -12, ay: 6,  int: 0.72 },
+      { t: 0,   ax: -12, ay: 5,  int: 0.72 },
       { t: 170, ax: 14,  ay: -5, int: 0.88 },
-      { t: 340, ax: -11, ay: 7,  int: 0.82 },
-      { t: 510, ax: 9,   ay: -4, int: 0.65 },
+      { t: 340, ax: -11, ay: 6,  int: 0.8 },
+      { t: 500, ax: 9,   ay: -4, int: 0.65 },
     ];
     beats.forEach((b) => {
       setTimeout(() => {
-        applyCupMotion(b.ax, b.ay, b.int, true);
+        driveCupMotion(b.ax, b.ay, b.int, true);
         sendShakePulse(b.ax, b.ay, b.int);
       }, b.t);
     });
 
     setTimeout(() => {
       commitRollAction();
-    }, 690);
+    }, 660);
   }
 
-  // ==================== HOLD / DRAG-TO-SHAKE INTERACTION ====================
+  // ==================== HOLD / DRAG-TO-SHAKE ====================
   function startHoldShake(e) {
     if (!canLocalPlayerRoll()) return;
     if (e && e.cancelable) e.preventDefault();
@@ -322,22 +229,22 @@
     isHolding = true;
     holdStartTime = Date.now();
     lastPointer = e ? { x: e.clientX, y: e.clientY } : null;
-    els.rolledDiceArea.innerHTML = '';
-    els.cupPrompt.textContent = '晃动或松手开盅';
+    hideDramaticStamp();
+    if (scene3d) scene3d.clearRolledDice();
+    els.statusBanner.textContent = '晃动骰盅 · 松手开盒';
 
-    applyCupMotion(-9, 5, 0.65, true);
+    driveCupMotion(-9, 5, 0.65, true);
     sendShakePulse(-9, 5, 0.65);
 
     if (holdTimer) clearInterval(holdTimer);
     let side = 1;
     holdTimer = setInterval(() => {
       if (!isHolding) return;
-      // Gentle natural sway while held without dragging
       side = -side;
       const ax = side * (7 + Math.random() * 5);
       const ay = Math.random() * 6 - 3;
       const intensity = 0.55 + Math.random() * 0.25;
-      applyCupMotion(ax, ay, intensity, true);
+      driveCupMotion(ax, ay, intensity, true);
       sendShakePulse(ax, ay, intensity);
       if (navigator.vibrate) navigator.vibrate(12);
     }, 185);
@@ -353,9 +260,9 @@
     if (speed < 2.5) return;
 
     const intensity = clamp(speed / 26, 0.25, 1.0);
-    const ax = clamp(dx * 0.85, -22, 22);
-    const ay = clamp(-dy * 0.75, -18, 18);
-    applyCupMotion(ax, ay, intensity, true);
+    const ax = clamp(dx * 0.9, -22, 22);
+    const ay = clamp(dy * 0.8, -18, 18);
+    driveCupMotion(ax, ay, intensity, true);
     sendShakePulseThrottled(ax, ay, intensity);
   }
 
@@ -369,11 +276,10 @@
     }
 
     const heldMs = Date.now() - holdStartTime;
-    if (heldMs < 280) {
-      // Quick tap -> run smooth natural 3-beat shake before slamming
+    if (heldMs < 260) {
       isRollingAnim = true;
-      setTimeout(() => { applyCupMotion(12, -5, 0.8, true); sendShakePulse(12, -5, 0.8); }, 130);
-      setTimeout(() => { applyCupMotion(-10, 5, 0.72, true); sendShakePulse(-10, 5, 0.72); }, 290);
+      setTimeout(() => { driveCupMotion(12, -5, 0.8, true); sendShakePulse(12, -5, 0.8); }, 130);
+      setTimeout(() => { driveCupMotion(-10, 5, 0.72, true); sendShakePulse(-10, 5, 0.72); }, 290);
       setTimeout(() => { commitRollAction(); }, 460);
     } else {
       commitRollAction();
@@ -396,16 +302,25 @@
     }
 
     if (msg.type === 'roll_result') {
-      const count = msg.rolled ? msg.rolled.length : 6;
-      diceRotations = Array.from({ length: count }, () => (Math.random() * 14 - 7).toFixed(1) + 'deg');
-      playSlamAndOpen(count, () => {
+      const s = ensureScene3D();
+      isRollingAnim = true;
+      hideDramaticStamp();
+      if (s && msg.rolled) {
+        s.slamAndRoll(msg.rolled, () => {
+          isRollingAnim = false;
+          renderGame();
+          if (msg.farkle) {
+            showDramaticStamp('FARKLE!', false, 2000);
+            SoundFX.playFarkle();
+          } else if (msg.hotDice) {
+            showDramaticStamp('热骰！全重掷', true, 1400);
+            SoundFX.playHotDice();
+          }
+        });
+      } else {
+        isRollingAnim = false;
         renderGame();
-        if (msg.farkle) {
-          setTimeout(() => SoundFX.playFarkle(), 520);
-        } else if (msg.hotDice) {
-          setTimeout(() => SoundFX.playHotDice(), 340);
-        }
-      });
+      }
       return;
     }
 
@@ -513,6 +428,7 @@
   function startAiMatch(target) {
     mode = 'ai';
     clearAiTimers();
+    hideDramaticStamp();
     yourIndex = 0;
     const playerName = getPlayerName();
 
@@ -536,10 +452,11 @@
         selectionValid: false,
         selectionScore: 0,
         selectionLabels: [],
-        lastEvent: { type: 'start', message: '对局开始！请摇骰' },
+        lastEvent: { type: 'start', message: '牌局开始！请摇晃手机或骰盅' },
       },
     };
     showView('game');
+    if (scene3d) scene3d.clearAllDice();
     renderGame();
   }
 
@@ -599,7 +516,9 @@
     updateLocalSelectionEval();
 
     const canScore = FarkleRules.hasAnyScoringMove(rolled);
-    diceRotations = rolled.map(() => (Math.random() * 14 - 7).toFixed(1) + 'deg');
+    const s = ensureScene3D();
+    isRollingAnim = true;
+    if (s) s.syncKeptDice(g.keptDice);
 
     if (!canScore) {
       g.phase = 'farkle';
@@ -608,21 +527,27 @@
         by: g.currentTurn,
         message: `${roomState.players[g.currentTurn].name} 爆掉了！本回合归零`,
       };
-      playSlamAndOpen(rolled.length, () => {
+      s.slamAndRoll(rolled, () => {
+        isRollingAnim = false;
         renderGame();
-        setAiTimeout(() => SoundFX.playFarkle(), 520);
+        showDramaticStamp('FARKLE!', false, 2000);
+        SoundFX.playFarkle();
         setAiTimeout(() => {
           localNextTurn(`${roomState.players[g.currentTurn === 0 ? 1 : 0].name} 的回合`);
-        }, 2400);
+        }, 2350);
       });
     } else {
       g.phase = 'selecting';
       g.lastEvent = hot
         ? { type: 'hot_dice', by: g.currentTurn, message: '热骰！6 颗骰子全部重掷！' }
         : { type: 'roll', by: g.currentTurn, message: `${roomState.players[g.currentTurn].name} 掷出了 ${rolled.length} 颗骰子` };
-      playSlamAndOpen(rolled.length, () => {
+      s.slamAndRoll(rolled, () => {
+        isRollingAnim = false;
         renderGame();
-        if (hot) setAiTimeout(() => SoundFX.playHotDice(), 340);
+        if (hot) {
+          showDramaticStamp('热骰！全重掷', true, 1400);
+          SoundFX.playHotDice();
+        }
         if (g.currentTurn === 1) {
           runAiDecision();
         }
@@ -655,6 +580,7 @@
 
   function localNextTurn(msg) {
     const g = roomState.game;
+    hideDramaticStamp();
     g.currentTurn = g.currentTurn === 0 ? 1 : 0;
     g.phase = 'ready';
     g.remainingCount = 6;
@@ -675,7 +601,6 @@
   function runAiTurnRoll() {
     setAiTimeout(() => {
       if (!roomState || roomState.game.currentTurn !== 1 || roomState.game.phase === 'gameover') return;
-      els.rolledDiceArea.innerHTML = '';
       pulseRemoteCupMotion(-11, 5, 0.72);
       setAiTimeout(() => pulseRemoteCupMotion(13, -5, 0.85), 190);
       setAiTimeout(() => pulseRemoteCupMotion(-9, 4, 0.75), 390);
@@ -699,7 +624,6 @@
       const aiTotal = roomState.players[1].score + projectedTurn;
       const diceLeft = g.rolledDice.length - g.selectedIndices.length;
 
-      // Decide: bank if winning, or if diceLeft <= 2 and turnScore >= 300, or turnScore >= 750
       const shouldHotRoll = diceLeft === 0;
       const shouldBank =
         !shouldHotRoll &&
@@ -715,37 +639,11 @@
         } else {
           runAiTurnRoll();
         }
-      }, 1050);
+      }, 1100);
     }, 950);
   }
 
-  // ==================== RENDERING ====================
-  function createDieElement(val, idx, isSelected, isFarkle, isInteractive, shouldAnimate) {
-    const die = document.createElement('div');
-    die.className = 'die';
-    die.dataset.val = String(val);
-    if (isSelected) die.classList.add('selected');
-    if (isFarkle) die.classList.add('farkle-die');
-    if (!isInteractive) die.classList.add('readonly');
-    if (shouldAnimate) {
-      die.classList.add('reveal-anim');
-      die.style.animationDelay = `${idx * 62}ms`;
-    }
-    die.style.setProperty('--rot', diceRotations[idx] || '0deg');
-
-    const pips = PIP_MAP[val] || [];
-    for (let cell = 1; cell <= 9; cell++) {
-      const slot = document.createElement('span');
-      if (pips.includes(cell)) slot.className = 'pip';
-      die.appendChild(slot);
-    }
-
-    if (isInteractive) {
-      die.addEventListener('click', () => handleDieTap(idx));
-    }
-    return die;
-  }
-
+  // ==================== DIE PICKUP & RENDERING ====================
   function handleDieTap(idx) {
     if (!roomState || isRollingAnim) return;
     const g = roomState.game;
@@ -772,8 +670,9 @@
     if (!roomState) return;
     const g = roomState.game;
     const isMyTurn = g.currentTurn === yourIndex;
+    const s = ensureScene3D();
 
-    // Header badges
+    // Header
     els.roomBadge.textContent = mode === 'online' ? `房 ${roomState.code}` : '单人试玩';
     els.targetDisplay.textContent = g.targetScore;
 
@@ -809,46 +708,32 @@
         : `轮到 ${roomState.players[g.currentTurn].name} 掷骰`;
     } else if (g.phase === 'selecting') {
       els.statusBanner.textContent = isMyTurn
-        ? '点击挑选计分骰子，选好后摇一摇或见好就收'
+        ? '点击骰子拿至木架计分 · 选好后摇一摇或结算'
         : `${roomState.players[g.currentTurn].name} 正在挑选骰子...`;
     } else if (g.phase === 'gameover') {
-      els.statusBanner.textContent = g.lastEvent ? g.lastEvent.message : '对局结束';
+      els.statusBanner.textContent = g.lastEvent ? g.lastEvent.message : '牌局结束';
     }
 
-    // Cup visibility & Rolled Dice
-    if (g.phase === 'ready') {
-      els.rolledDiceArea.innerHTML = '';
-      showCupIdle(isMyTurn ? '摇晃手机 或 按住骰盅' : `等待 ${roomState.players[g.currentTurn].name} 摇骰`);
-    } else if (g.phase === 'selecting' || g.phase === 'farkle') {
-      els.cupWrapper.classList.add('hidden-cup');
-      els.cupWrapper.classList.remove('idle-pulse', 'shaking', 'slamming');
-
-      const animateNow = pendingReveal;
-      pendingReveal = false;
-
-      els.rolledDiceArea.innerHTML = '';
-      const interactive = isMyTurn && g.phase === 'selecting';
-      g.rolledDice.forEach((val, idx) => {
-        const dieEl = createDieElement(
-          val,
-          idx,
-          g.selectedIndices.includes(idx),
-          g.phase === 'farkle',
-          interactive,
-          animateNow
-        );
-        els.rolledDiceArea.appendChild(dieEl);
-      });
+    // Sync 3D Scene (Cup + Ledge Kept Dice + Rolled Tray Dice)
+    if (s && !isRollingAnim) {
+      s.syncKeptDice(g.keptDice);
+      if (g.phase === 'ready') {
+        s.clearRolledDice();
+        s.showCupIdle();
+      } else if (g.phase === 'selecting' || g.phase === 'farkle') {
+        s.hideCup();
+        s.setRolledDiceStatic(g.rolledDice, g.selectedIndices, g.phase === 'farkle');
+      }
     }
 
-    // Selection Feedback Bar
+    // Selection Feedback Strip
     els.selectionBar.className = 'selection-bar';
     if (g.phase === 'farkle') {
       els.selectionBar.classList.add('invalid');
-      els.selectionText.textContent = '无任何可计分点数，本回合暂存分作废';
+      els.selectionText.textContent = '无任何可计分点数，本轮暂存分作废';
     } else if (g.phase === 'selecting') {
       if (g.selectedIndices.length === 0) {
-        els.selectionText.textContent = isMyTurn ? '点击上方骰子选择计分组合' : '对手思考中...';
+        els.selectionText.textContent = isMyTurn ? '轻触木盘中的骰子将其拿到上方计分架' : '对手思考中...';
       } else if (g.selectionValid) {
         els.selectionBar.classList.add('valid');
         els.selectionText.textContent = `${g.selectionLabels.join(' + ')} = +${g.selectionScore}`;
@@ -862,23 +747,6 @@
         : `目标 ${g.targetScore} 分 · 先达标者获胜`;
     }
 
-    // Kept Dice Tray
-    els.keptDiceList.innerHTML = '';
-    if (g.keptDice.length === 0) {
-      const empty = document.createElement('span');
-      empty.style.fontSize = '12px';
-      empty.style.color = 'rgba(184,165,141,0.5)';
-      empty.textContent = '暂无';
-      els.keptDiceList.appendChild(empty);
-    } else {
-      g.keptDice.forEach((val) => {
-        const m = document.createElement('span');
-        m.className = 'mini-die';
-        m.dataset.val = String(val);
-        m.textContent = String(val);
-        els.keptDiceList.appendChild(m);
-      });
-    }
     const displayTurnScore = g.turnScore + (g.selectionValid ? g.selectionScore : 0);
     els.turnScoreValue.textContent = displayTurnScore;
 
@@ -899,7 +767,7 @@
       els.opponentWait.textContent = `等待 ${roomState.players[g.currentTurn].name} 操作...`;
     } else if (g.phase === 'ready') {
       els.btnRoll.classList.remove('hidden');
-      els.btnRoll.textContent = `按住摇骰 / 点击速摇 (${g.remainingCount}颗)`;
+      els.btnRoll.textContent = `按住晃动摇骰 / 摇晃手机 (${g.remainingCount}颗)`;
     } else if (g.phase === 'selecting') {
       els.dualActions.classList.remove('hidden');
       const leftAfter = g.rolledDice.length - g.selectedIndices.length;
@@ -914,18 +782,18 @@
       els.btnBank.textContent = g.selectionValid ? `见好就收 (+${totalBank})` : '见好就收';
     } else if (g.phase === 'farkle') {
       els.opponentWait.classList.remove('hidden');
-      els.opponentWait.textContent = '爆掉了！即将切换回合...';
+      els.opponentWait.textContent = 'FARKLE！即将切换回合...';
     }
   }
 
   function showGameOverModal() {
     const g = roomState.game;
     const isWin = g.winner === yourIndex;
-    els.gameoverEmoji.textContent = isWin ? '🏆' : '🍺';
-    els.gameoverTitle.textContent = isWin ? '酒馆胜者！' : '惜败一局';
+    els.gameoverBanner.textContent = isWin ? 'VICTORY' : 'DEFEAT';
+    els.gameoverBanner.className = 'gameover-banner' + (isWin ? '' : ' defeat');
     els.gameoverDesc.textContent = isWin
-      ? `你率先达到 ${g.targetScore} 分，赢得牌局！`
-      : `${roomState.players[g.winner].name} 率先达到 ${g.targetScore} 分`;
+      ? `你率先达成 ${g.targetScore} 分，赢得本场酒馆骰局！`
+      : `${roomState.players[g.winner].name} 率先达成 ${g.targetScore} 分`;
 
     els.gameoverScores.innerHTML = roomState.players
       .map(
@@ -941,6 +809,7 @@
 
   function exitToLobby() {
     clearAiTimers();
+    hideDramaticStamp();
     isHolding = false;
     isRollingAnim = false;
     if (holdTimer) clearInterval(holdTimer);
@@ -952,13 +821,14 @@
       try { p2p.close(); } catch {}
       p2p = null;
     }
+    if (scene3d) scene3d.clearAllDice();
     roomState = null;
     mode = null;
     els.gameoverModal.classList.add('hidden');
     showView('lobby');
   }
 
-  // ==================== SHAKE SENSOR SETUP ====================
+  // ==================== SHAKE SENSOR ====================
   function updateShakeButton() {
     if (ShakeController.permissionState === 'prompt') {
       els.btnEnableShake.classList.remove('hidden');
@@ -978,12 +848,13 @@
   ShakeController.canShake = () => canLocalPlayerRoll();
   ShakeController.onShakeStart = () => {
     SoundFX.unlock();
-    els.rolledDiceArea.innerHTML = '';
-    els.cupPrompt.textContent = '继续摇晃，停手即开盅';
+    hideDramaticStamp();
+    if (scene3d) scene3d.clearRolledDice();
+    els.statusBanner.textContent = '手摇中 · 停手即落盅开盒';
   };
   ShakeController.onShakeMotion = ({ ax, ay, intensity }) => {
     SoundFX.unlock();
-    applyCupMotion(ax, ay, intensity, true);
+    driveCupMotion(ax, ay, intensity, true);
     sendShakePulseThrottled(ax, ay, intensity);
   };
   ShakeController.onShakeCommit = () => {
@@ -991,9 +862,9 @@
     commitRollAction();
   };
   ShakeController.onShakeCancel = () => {
-    cupPhys.targetLiftY = 0;
+    if (scene3d) scene3d.relaxCup();
     if (roomState && roomState.game.phase === 'ready') {
-      els.cupPrompt.textContent = '摇晃手机 或 按住晃动骰盅';
+      els.statusBanner.textContent = '你的回合 · 摇晃手机或按住骰盅';
     }
   };
 
@@ -1028,7 +899,7 @@
     if (ShakeController.permissionState === 'prompt') requestShakePermissionSilent();
     mode = 'online';
     if (USE_P2P) {
-      showToast('正在创建联机房间...');
+      showToast('正在创建联机牌桌...');
       ensureP2P().createRoom(getPlayerName(), selectedTarget);
     } else {
       connectWS(() => {
@@ -1047,7 +918,7 @@
     if (ShakeController.permissionState === 'prompt') requestShakePermissionSilent();
     mode = 'online';
     if (USE_P2P) {
-      showToast('正在连接房间...');
+      showToast('正在连接牌桌...');
       ensureP2P().joinRoom(code, getPlayerName());
     } else {
       connectWS(() => {
@@ -1067,7 +938,7 @@
     const url = `${location.origin}${location.pathname}?room=${roomState.code}`;
     try {
       await navigator.clipboard.writeText(url);
-      showToast('邀请链接已复制，发给好友即可开玩！');
+      showToast('邀请链接已复制，发给好友即可入座！');
     } catch {
       showToast(`房间号：${roomState.code}（可手动复制网址）`);
     }
@@ -1076,10 +947,7 @@
   els.btnCancelRoom.addEventListener('click', exitToLobby);
   els.btnExitGame.addEventListener('click', exitToLobby);
 
-  // Hold / drag-to-shake on both Cup and Roll button
-  [els.cupWrapper, els.btnRoll].forEach((target) => {
-    target.addEventListener('pointerdown', startHoldShake);
-  });
+  els.btnRoll.addEventListener('pointerdown', startHoldShake);
   window.addEventListener('pointermove', moveHoldShake);
   window.addEventListener('pointerup', endHoldShake);
   window.addEventListener('pointercancel', endHoldShake);
@@ -1107,7 +975,7 @@
     if (res === 'granted') {
       showToast('摇一摇已开启！摇晃手机即可摇骰');
     } else {
-      showToast('未获得陀螺仪权限，可长按骰盅摇骰');
+      showToast('未获得陀螺仪权限，可按住晃动骰盅');
     }
   });
 
@@ -1127,6 +995,7 @@
 
   els.btnRematch.addEventListener('click', () => {
     SoundFX.unlock();
+    hideDramaticStamp();
     if (mode === 'online') {
       sendWS({ type: 'rematch', targetScore: rematchTarget });
     } else {
@@ -1145,6 +1014,6 @@
   if (urlRoom) {
     const clean = urlRoom.trim().toUpperCase().slice(0, 4);
     els.roomCodeInput.value = clean;
-    showToast(`已填入邀请房间 ${clean}，点击「加入房间」即可开战`, 3200);
+    showToast(`已填入邀请房间 ${clean}，点击「入座对战」即可开战`, 3200);
   }
 }());
