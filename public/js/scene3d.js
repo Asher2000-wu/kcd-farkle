@@ -75,46 +75,51 @@
     return tex;
   }
 
-  function createTrayClothTexture(THREE) {
+  function createTrayWoodTexture(THREE) {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Deep worn medieval olive-green cloth (like screenshot 2 & 3)
-    const bg = ctx.createRadialGradient(256, 256, 40, 256, 256, 360);
-    bg.addColorStop(0, '#364420');
-    bg.addColorStop(0.7, '#273216');
-    bg.addColorStop(1, '#1a220e');
+    // Warm clear honey-oak wood board (matching reference screenshot)
+    const bg = ctx.createRadialGradient(256, 240, 30, 256, 256, 370);
+    bg.addColorStop(0, '#9c662d');
+    bg.addColorStop(0.65, '#825120');
+    bg.addColorStop(1, '#633b14');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Subtle woven grid & linen texture
-    ctx.strokeStyle = 'rgba(12, 16, 6, 0.38)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 512; i += 22) {
+    // Crisp horizontal oak wood grain
+    for (let y = 0; y < 512; y += 2) {
+      const wave = Math.sin(y * 0.04) * 7 + Math.cos(y * 0.014) * 12;
+      ctx.strokeStyle = y % 4 === 0 ? '#4d2b0c' : 'rgba(255, 224, 168, 0.1)';
+      ctx.globalAlpha = 0.14 + Math.random() * 0.14;
+      ctx.lineWidth = 1 + Math.random() * 1.6;
       ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 512);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(512, i);
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(170, y + wave * 0.45, 340, y - wave * 0.45, 512, y);
       ctx.stroke();
     }
+    ctx.globalAlpha = 1;
 
-    // Fine cloth noise & wear patches
-    for (let i = 0; i < 4200; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,240,200,0.035)' : 'rgba(0,0,0,0.06)';
-      ctx.fillRect(x, y, 2, 2);
+    // Subtle natural wood knots
+    for (let i = 0; i < 3; i++) {
+      const kx = 80 + Math.random() * 350;
+      const ky = 80 + Math.random() * 350;
+      const g = ctx.createRadialGradient(kx, ky, 2, kx, ky, 18);
+      g.addColorStop(0, 'rgba(55, 28, 8, 0.48)');
+      g.addColorStop(0.6, 'rgba(78, 42, 14, 0.2)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 22, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Inner ambient vignette
-    const vig = ctx.createRadialGradient(256, 256, 150, 256, 256, 360);
+    // Soft inner edge vignette for recessed depth
+    const vig = ctx.createRadialGradient(256, 256, 175, 256, 256, 365);
     vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(8, 6, 3, 0.55)');
+    vig.addColorStop(1, 'rgba(32, 16, 5, 0.34)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, 512, 512);
 
@@ -129,41 +134,43 @@
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    const grad = ctx.createLinearGradient(0, 0, 512, 512);
-    grad.addColorStop(0, '#3a2013');
-    grad.addColorStop(0.45, '#4c2a18');
-    grad.addColorStop(1, '#26130a');
+    // Warm saddle-tan / cognac aged leather (clear and bright, never black)
+    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0, '#784420');
+    grad.addColorStop(0.32, '#a36233');
+    grad.addColorStop(0.68, '#8a4f26');
+    grad.addColorStop(1, '#683919');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Pebbled aged leather grain & scratches
-    for (let i = 0; i < 5500; i++) {
+    // Warm pebbled leather grain
+    for (let i = 0; i < 4200; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
-      const r = 1 + Math.random() * 2.5;
-      ctx.fillStyle = Math.random() > 0.45 ? 'rgba(15, 7, 3, 0.22)' : 'rgba(145, 92, 55, 0.1)';
+      const r = 1 + Math.random() * 2.2;
+      ctx.fillStyle = Math.random() > 0.48 ? 'rgba(58, 28, 10, 0.16)' : 'rgba(235, 175, 112, 0.14)';
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Leather scuff marks
-    ctx.strokeStyle = 'rgba(170, 115, 68, 0.12)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 35; i++) {
+    // Subtle distressed leather highlights
+    ctx.strokeStyle = 'rgba(245, 195, 135, 0.16)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 30; i++) {
       const sx = Math.random() * 512;
       const sy = Math.random() * 512;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + (Math.random() * 45 - 22), sy + (Math.random() * 35 - 17));
+      ctx.lineTo(sx + (Math.random() * 42 - 21), sy + (Math.random() * 30 - 15));
       ctx.stroke();
     }
 
-    // Vertical seam & hand-stitching
-    ctx.fillStyle = 'rgba(16, 7, 3, 0.65)';
-    ctx.fillRect(253, 0, 6, 512);
-    ctx.strokeStyle = '#9c7849';
-    ctx.lineWidth = 2.5;
+    // Vertical stitched seam
+    ctx.fillStyle = 'rgba(48, 22, 8, 0.52)';
+    ctx.fillRect(253, 0, 5, 512);
+    ctx.strokeStyle = '#e6c382';
+    ctx.lineWidth = 2.6;
     for (let y = 14; y < 500; y += 20) {
       ctx.beginPath();
       ctx.moveTo(244, y);
@@ -280,6 +287,8 @@
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     geom.computeVertexNormals();
+    geom.computeBoundingBox();
+    geom.computeBoundingSphere();
     return geom;
   }
 
@@ -324,7 +333,6 @@
 
       this._initScene();
       this._buildTableAndTray();
-      this._buildCandle();
       this._buildLeatherCup();
       this._initDieAssets();
       this._bindEvents();
@@ -352,23 +360,26 @@
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = 1.24;
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
 
-      // Warm tavern lighting (KCD / RDR2 candlelit atmosphere)
-      const ambient = new THREE.AmbientLight(0xffe0b2, 0.48);
+      // Bright, clear warm tavern daylight / overhead lantern illumination
+      const hemi = new THREE.HemisphereLight(0xfff4df, 0x6e4722, 0.92);
+      this.scene.add(hemi);
+
+      const ambient = new THREE.AmbientLight(0xffedd2, 0.55);
       this.scene.add(ambient);
 
-      // Overhead warm tavern lantern fill
-      const dirLight = new THREE.DirectionalLight(0xffd79a, 0.72);
-      dirLight.position.set(2.5, 11, 3.5);
+      // Main warm overhead directional key light
+      const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+      dirLight.position.set(-2.2, 12.5, 4.2);
       dirLight.castShadow = true;
       dirLight.shadow.mapSize.set(1024, 1024);
       dirLight.shadow.camera.near = 2;
-      dirLight.shadow.camera.far = 24;
-      const d = 6.2;
+      dirLight.shadow.camera.far = 26;
+      const d = 6.5;
       dirLight.shadow.camera.left = -d;
       dirLight.shadow.camera.right = d;
       dirLight.shadow.camera.top = d;
@@ -376,13 +387,10 @@
       dirLight.shadow.bias = -0.001;
       this.scene.add(dirLight);
 
-      // Flickering candle point light (top-left, like reference images)
-      this.candleLight = new THREE.PointLight(0xff8c2b, 2.8, 16, 1.35);
-      this.candleLight.position.set(-3.3, 2.6, -4.1);
-      this.candleLight.castShadow = true;
-      this.candleLight.shadow.mapSize.set(512, 512);
-      this.candleLight.shadow.bias = -0.002;
-      this.scene.add(this.candleLight);
+      // Soft warm rim fill light from opposite side so dice cup & dice sides stay crisp
+      const fillLight = new THREE.DirectionalLight(0xffd7a3, 0.55);
+      fillLight.position.set(4.5, 8.0, -3.5);
+      this.scene.add(fillLight);
 
       this.raycaster = new THREE.Raycaster();
       this.pointerNDC = new THREE.Vector2();
@@ -390,37 +398,37 @@
 
     _buildTableAndTray() {
       const THREE = this.THREE;
-      const tableWoodTex = createWoodTexture(THREE, '#4a2b14', '#221006', 6);
-      const railWoodTex = createWoodTexture(THREE, '#3a200e', '#1a0c04', 2);
-      const clothTex = createTrayClothTexture(THREE);
+      const tableWoodTex = createWoodTexture(THREE, '#a87235', '#6e4319', 6);
+      const railWoodTex = createWoodTexture(THREE, '#6b3f1c', '#3d210b', 2);
+      const trayWoodTex = createTrayWoodTexture(THREE);
 
-      // Large aged oak tabletop
+      // Bright warm honey-oak tabletop (matching reference screenshot)
       const tableMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(24, 28),
-        new THREE.MeshStandardMaterial({ map: tableWoodTex, roughness: 0.82, metalness: 0.04 })
+        new THREE.MeshStandardMaterial({ map: tableWoodTex, roughness: 0.72, metalness: 0.03 })
       );
       tableMesh.rotation.x = -Math.PI / 2;
       tableMesh.position.y = -0.02;
       tableMesh.receiveShadow = true;
       this.scene.add(tableMesh);
 
-      // Recessed wooden tray bottom (worn olive-green tavern cloth)
+      // Recessed wooden tray bottom (clear warm oak board)
       const innerW = this.TRAY_HALF_W * 2;
       const innerH = this.TRAY_HALF_H * 2;
       const matMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(innerW, innerH),
-        new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.94, metalness: 0.02 })
+        new THREE.MeshStandardMaterial({ map: trayWoodTex, roughness: 0.76, metalness: 0.03 })
       );
       matMesh.rotation.x = -Math.PI / 2;
       matMesh.position.set(0, 0.005, this.TRAY_CENTER_Z);
       matMesh.receiveShadow = true;
       this.scene.add(matMesh);
 
-      // Thick beveled wooden tray rails (4 sides + corner posts like screenshot 1)
+      // Thick beveled wooden tray rails (4 sides + corner posts like reference)
       const railMat = new THREE.MeshStandardMaterial({
         map: railWoodTex,
-        roughness: 0.72,
-        metalness: 0.05,
+        roughness: 0.66,
+        metalness: 0.04,
       });
       const railThick = 0.48;
       const railHeight = 0.62;
@@ -455,52 +463,15 @@
         this.scene.add(post);
       });
 
-      // Top Wooden Scoring Ledge (where picked dice physically sit!)
+      // Centered Top Wooden Scoring Ledge (wide & clean now that candle is removed)
       const ledgeMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(innerW + 0.6, 0.14, 1.18),
-        new THREE.MeshStandardMaterial({ map: railWoodTex, roughness: 0.78, metalness: 0.05 })
+        new THREE.BoxGeometry(innerW + railThick * 2, 0.16, 1.18),
+        new THREE.MeshStandardMaterial({ map: railWoodTex, roughness: 0.7, metalness: 0.04 })
       );
-      ledgeMesh.position.set(0.32, 0.07, this.LEDGE_Z);
+      ledgeMesh.position.set(0, 0.08, this.LEDGE_Z);
       ledgeMesh.receiveShadow = true;
       ledgeMesh.castShadow = true;
       this.scene.add(ledgeMesh);
-    }
-
-    _buildCandle() {
-      const THREE = this.THREE;
-      const group = new THREE.Group();
-      group.position.set(-3.15, 0, -3.9);
-
-      // Brass holder dish
-      const brassMat = new THREE.MeshStandardMaterial({
-        color: 0xb88b3b,
-        roughness: 0.35,
-        metalness: 0.78,
-      });
-      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 0.12, 20), brassMat);
-      dish.position.y = 0.06;
-      dish.castShadow = true;
-      dish.receiveShadow = true;
-      group.add(dish);
-
-      // Wax body
-      const waxMat = new THREE.MeshStandardMaterial({
-        color: 0xe6d3a7,
-        roughness: 0.65,
-        metalness: 0.02,
-      });
-      const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 1.35, 18), waxMat);
-      wax.position.y = 0.74;
-      wax.castShadow = true;
-      group.add(wax);
-
-      // Glowing flame
-      const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb84d });
-      this.flameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 12), flameMat);
-      this.flameMesh.position.y = 1.62;
-      group.add(this.flameMesh);
-
-      this.scene.add(group);
     }
 
     _buildLeatherCup() {
@@ -511,18 +482,18 @@
 
       const leatherMat = new THREE.MeshStandardMaterial({
         map: leatherTex,
-        roughness: 0.85,
+        roughness: 0.68,
         metalness: 0.06,
         side: THREE.DoubleSide,
       });
 
       const brassMat = new THREE.MeshStandardMaterial({
-        color: 0xb98d3e,
-        roughness: 0.36,
-        metalness: 0.82,
+        color: 0xd9ad55,
+        roughness: 0.32,
+        metalness: 0.78,
       });
 
-      // Inverted conical leather dice cup (open bottom resting on mat)
+      // Inverted conical saddle-leather dice cup
       const body = new THREE.Mesh(
         new THREE.CylinderGeometry(1.12, 1.48, 2.45, 28, 1, true),
         leatherMat
@@ -532,41 +503,42 @@
       body.receiveShadow = true;
       this.cupGroup.add(body);
 
-      // Dark leather top cap
+      // Warm chestnut wood/leather top cap (bright and clearly defined)
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.13, 1.13, 0.12, 28),
-        new THREE.MeshStandardMaterial({ color: 0x2c170c, roughness: 0.85, metalness: 0.05 })
+        new THREE.CylinderGeometry(1.13, 1.13, 0.14, 28),
+        new THREE.MeshStandardMaterial({ color: 0x8a5127, roughness: 0.62, metalness: 0.08 })
       );
-      cap.position.y = 2.45;
+      cap.position.y = 2.46;
       cap.castShadow = true;
       this.cupGroup.add(cap);
 
-      // Thick lip rim at bottom
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.47, 0.075, 12, 32), brassMat);
+      // Decorative brass medallion ring on top of cup (visible from top-down camera!)
+      const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.055, 10, 28), brassMat);
+      topRing.rotation.x = Math.PI / 2;
+      topRing.position.y = 2.54;
+      this.cupGroup.add(topRing);
+
+      const centerStud = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.08, 16), brassMat);
+      centerStud.position.y = 2.54;
+      this.cupGroup.add(centerStud);
+
+      // Thick brass lip rim at bottom
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.47, 0.08, 12, 32), brassMat);
       rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.07;
+      rim.position.y = 0.08;
       rim.castShadow = true;
       this.cupGroup.add(rim);
 
       // Mid & top hammered brass bands
-      const bandTop = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.05, 10, 32), brassMat);
+      const bandTop = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.055, 10, 32), brassMat);
       bandTop.rotation.x = Math.PI / 2;
       bandTop.position.y = 2.15;
       this.cupGroup.add(bandTop);
 
-      const bandMid = new THREE.Mesh(new THREE.TorusGeometry(1.33, 0.045, 10, 32), brassMat);
+      const bandMid = new THREE.Mesh(new THREE.TorusGeometry(1.33, 0.05, 10, 32), brassMat);
       bandMid.rotation.x = Math.PI / 2;
       bandMid.position.y = 0.95;
       this.cupGroup.add(bandMid);
-
-      // Dark interior floor shadow inside cup
-      const inside = new THREE.Mesh(
-        new THREE.CircleGeometry(1.42, 24),
-        new THREE.MeshBasicMaterial({ color: 0x0d0603 })
-      );
-      inside.rotation.x = Math.PI / 2;
-      inside.position.y = 2.38;
-      this.cupGroup.add(inside);
 
       this.cupGroup.position.set(0, 0.02, this.TRAY_CENTER_Z);
       this.scene.add(this.cupGroup);
@@ -745,7 +717,9 @@
 
     _spawnRollingDice(values) {
       const THREE = this.THREE;
-      this.clearRolledDice();
+      // Clear previous dice meshes WITHOUT clearing this.rollSettleCallback!
+      this.dice.forEach((d) => this.scene.remove(d.mesh));
+      this.dice = [];
       this.isSimulatingRoll = true;
       this.rollStartTime = performance.now();
 
@@ -801,12 +775,12 @@
     }
 
     _getLedgeSlotPosition(slotIdx) {
-      // 6 neat slots along the wooden scoring ledge at the top of the tray
-      const spacing = 0.94;
-      const startX = -2.02;
+      // 6 centered slots along the wooden scoring ledge at the top of the tray
+      const spacing = 0.96;
+      const startX = -2.4;
       return {
         x: startX + slotIdx * spacing,
-        y: 0.14 + (this.DIE_HALF * 0.84),
+        y: 0.16 + (this.DIE_HALF * 0.84),
         z: this.LEDGE_Z,
       };
     }
@@ -1094,15 +1068,6 @@
       const dt = Math.min(0.033, this.clock.getDelta());
       const elapsed = this.clock.elapsedTime;
 
-      // Flickering candle light (authentic medieval tavern ambiance)
-      if (this.candleLight) {
-        this.candleLight.intensity = 2.65 + Math.sin(elapsed * 9.5) * 0.22 + Math.cos(elapsed * 17.3) * 0.14;
-      }
-      if (this.flameMesh) {
-        this.flameMesh.scale.y = 1 + Math.sin(elapsed * 13) * 0.12;
-        this.flameMesh.rotation.z = Math.sin(elapsed * 8) * 0.08;
-      }
-
       this._stepCup(dt, elapsed);
       this._stepDicePhysics(dt);
       this._stepSelectionArcs(dt);
@@ -1129,7 +1094,7 @@
           }
         }
 
-        // 2) Check if user tapped any settled 3D die (in tray or on wooden ledge)
+        // 2) Check if user tapped any settled 3D die (exact raycast + generous touch fallback)
         if (!this.isSimulatingRoll && this.dice.length > 0) {
           const meshes = this.dice.map((d) => d.mesh);
           const hits = this.raycaster.intersectObjects(meshes, false);
@@ -1139,6 +1104,25 @@
               this.callbacks.onDieClick(idx);
               return;
             }
+          }
+
+          // Mobile-friendly proximity fallback: pick closest die within ~38px of finger tap
+          let bestIdx = -1;
+          let bestDist = 40;
+          const proj = new this.THREE.Vector3();
+          for (const d of this.dice) {
+            proj.copy(d.mesh.position).project(this.camera);
+            const sx = (proj.x * 0.5 + 0.5) * rect.width;
+            const sy = (-proj.y * 0.5 + 0.5) * rect.height;
+            const dist = Math.hypot(sx - (e.clientX - rect.left), sy - (e.clientY - rect.top));
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = d.index;
+            }
+          }
+          if (bestIdx >= 0 && typeof this.callbacks.onDieClick === 'function') {
+            this.callbacks.onDieClick(bestIdx);
+            return;
           }
         }
       });

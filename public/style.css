@@ -26,7 +26,7 @@ html, body {
   overflow: hidden;
   font-family: var(--sans);
   color: var(--parchment);
-  background: radial-gradient(circle at 25% 18%, #361d0e 0%, #1a0e07 52%, #0e0704 100%);
+  background: radial-gradient(circle at 50% 20%, #5c3719 0%, #3a210d 55%, #241408 100%);
 }
 
 input {
@@ -299,7 +299,7 @@ input[type="text"]:focus {
 #game-view {
   padding: env(safe-area-inset-top, 6px) 10px env(safe-area-inset-bottom, 8px);
   gap: 6px;
-  background: #140b06;
+  background: linear-gradient(180deg, #3b220f 0%, #2a170a 100%);
 }
 
 .top-bar {
