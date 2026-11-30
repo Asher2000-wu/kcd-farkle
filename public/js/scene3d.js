@@ -197,45 +197,75 @@
     return tex;
   }
 
-  function createMedievalWoodCupTexture(THREE) {
+  function createTurnedWoodCupTextures(THREE) {
+    // High-craft matte lathe-turned medieval oak wood texture + bump map (zero plastic sheen!)
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 512;
     const ctx = c.getContext('2d');
 
-    // Warm medieval turned oak / wooden tankard stave finish
-    const grad = ctx.createLinearGradient(0, 0, 512, 0);
-    grad.addColorStop(0, '#6e411d');
-    grad.addColorStop(0.28, '#965d2d');
-    grad.addColorStop(0.55, '#834e23');
-    grad.addColorStop(0.82, '#9a6030');
-    grad.addColorStop(1, '#643918');
+    const bc = document.createElement('canvas');
+    bc.width = 512;
+    bc.height = 512;
+    const bctx = bc.getContext('2d');
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Warm natural raw/oiled oak wood base (matching KCD wooden cup in reference screenshot 2)
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#96612d');
+    grad.addColorStop(0.28, '#875424');
+    grad.addColorStop(0.52, '#693d16'); // darker carved middle waist band
+    grad.addColorStop(0.68, '#8b5727');
+    grad.addColorStop(1, '#75461c');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Vertical oak stave grain
+    // Fine vertical & slightly swirling natural oak wood grain
     for (let x = 0; x < 512; x += 2) {
-      const wave = Math.sin(x * 0.05) * 6;
-      ctx.strokeStyle = x % 4 === 0 ? 'rgba(42, 20, 6, 0.34)' : 'rgba(245, 200, 140, 0.1)';
+      const wave = Math.sin(x * 0.06) * 5;
+      const dark = x % 4 === 0;
+      ctx.strokeStyle = dark ? 'rgba(42, 20, 6, 0.28)' : 'rgba(235, 185, 125, 0.08)';
       ctx.lineWidth = 1 + Math.random() * 1.4;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.bezierCurveTo(x + wave, 170, x - wave, 340, x, 512);
       ctx.stroke();
+
+      bctx.strokeStyle = dark ? 'rgba(95,95,95,0.4)' : 'rgba(155,155,155,0.35)';
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.moveTo(x, 0);
+      bctx.lineTo(x, 512);
+      bctx.stroke();
     }
 
-    // Wooden tankard vertical stave seams (8 staves around circumference)
-    for (let i = 0; i < 8; i++) {
-      const sx = Math.round((i / 8) * 512);
-      ctx.fillStyle = 'rgba(26, 11, 3, 0.52)';
-      ctx.fillRect(sx, 0, 3, 512);
-      ctx.fillStyle = 'rgba(255, 220, 165, 0.1)';
-      ctx.fillRect(sx + 3, 0, 1.5, 512);
+    // Horizontal lathe-turned decorative grooves (like the carved bands on the KCD cup!)
+    const grooves = [78, 92, 215, 232, 325, 342, 430];
+    grooves.forEach((gy) => {
+      ctx.fillStyle = 'rgba(28, 13, 4, 0.55)';
+      ctx.fillRect(0, gy, 512, 5);
+      ctx.fillStyle = 'rgba(225, 175, 115, 0.14)';
+      ctx.fillRect(0, gy + 5, 512, 3);
+
+      bctx.fillStyle = '#202020';
+      bctx.fillRect(0, gy, 512, 6);
+      bctx.fillStyle = '#d0d0d0';
+      bctx.fillRect(0, gy + 6, 512, 3);
+    });
+
+    // Subtle organic wood surface pores & wear
+    for (let i = 0; i < 2400; i++) {
+      const px = Math.random() * 512;
+      const py = Math.random() * 512;
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(35, 16, 4, 0.12)' : 'rgba(220, 170, 110, 0.06)';
+      ctx.fillRect(px, py, 2, 3);
     }
 
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bc);
+    return { map, bumpMap };
   }
 
   function createDieFaceTexture(THREE, value) {
@@ -457,115 +487,86 @@
 
     _buildTableAndTray() {
       const THREE = this.THREE;
-      const clothTex = createTavernClothTexture(THREE);
-      const grooveWoodTex = createWoodTexture(THREE, '#4a2b14', '#261306', 2);
+      const { map: fallbackOak, bumpMap: oakBump } = createRichOakTableTextures(THREE);
 
-      // Full-bleed dark-green medieval tavern felt cloth (clean & classic, no outer box rails)
-      const tableMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(22, 26),
-        new THREE.MeshStandardMaterial({
-          map: clothTex,
-          roughness: 0.92,
-          metalness: 0.02,
-        })
-      );
+      // Seamless photorealistic oiled walnut/oak wooden tabletop (matching reference screenshot 1)
+      // No scoring box or rail frame — picked dice rest directly on the unified wooden surface!
+      const tableMat = new THREE.MeshStandardMaterial({
+        map: fallbackOak,
+        bumpMap: oakBump,
+        bumpScale: 0.025,
+        roughness: 0.78,
+        metalness: 0.01,
+      });
+
+      const loader = new THREE.TextureLoader();
+      loader.load('./assets/wood-table.jpg?v=8', (photoTex) => {
+        photoTex.colorSpace = THREE.SRGBColorSpace;
+        photoTex.anisotropy = 4;
+        tableMat.map = photoTex;
+        tableMat.bumpMap = null;
+        tableMat.needsUpdate = true;
+      });
+
+      const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(18, 22), tableMat);
       tableMesh.rotation.x = -Math.PI / 2;
       tableMesh.position.y = 0;
       tableMesh.receiveShadow = true;
       this.scene.add(tableMesh);
-
-      // Sleek dark-wood scoring strip at top of table for picked dice
-      const grooveW = 5.1;
-      const grooveMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(grooveW, 0.05, 1.04),
-        new THREE.MeshStandardMaterial({ map: grooveWoodTex, roughness: 0.76, metalness: 0.04 })
-      );
-      grooveMesh.position.set(0, 0.025, this.LEDGE_Z);
-      grooveMesh.receiveShadow = true;
-      this.scene.add(grooveMesh);
-
-      // Subtle inlaid tarnished-brass divider bar
-      const brassTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(grooveW, 0.03, 0.045),
-        new THREE.MeshStandardMaterial({ color: 0xcfa34f, roughness: 0.36, metalness: 0.78 })
-      );
-      brassTrim.position.set(0, 0.04, this.LEDGE_Z + 0.54);
-      this.scene.add(brassTrim);
     }
 
     _buildLeatherCup() {
       const THREE = this.THREE;
-      const woodCupTex = createMedievalWoodCupTexture(THREE);
+      const { map: woodMap, bumpMap: woodBump } = createTurnedWoodCupTextures(THREE);
 
       this.cupGroup = new THREE.Group();
 
+      // Pure matte turned-wood material (roughness 0.90, metalness 0.0 -> zero plastic look!)
       const woodMat = new THREE.MeshStandardMaterial({
-        map: woodCupTex,
-        roughness: 0.65,
-        metalness: 0.05,
-        side: THREE.DoubleSide,
+        map: woodMap,
+        bumpMap: woodBump,
+        bumpScale: 0.055,
+        roughness: 0.9,
+        metalness: 0.0,
       });
 
-      // Forged medieval dark-iron / aged-bronze barrel hoops
-      const hoopMat = new THREE.MeshStandardMaterial({
-        color: 0x5c4632,
-        roughness: 0.42,
-        metalness: 0.78,
+      const innerWoodMat = new THREE.MeshStandardMaterial({
+        color: 0x3b210d,
+        roughness: 0.95,
+        metalness: 0.0,
       });
 
-      const brassStudMat = new THREE.MeshStandardMaterial({
-        color: 0xcfa34f,
-        roughness: 0.35,
-        metalness: 0.82,
-      });
+      // Authentic KCD lathe-turned medieval wooden dice cup profile (upright hollow cup with carved waist bands)
+      const pts = [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.76, 0.0),   // solid wooden foot
+        new THREE.Vector2(0.84, 0.14),  // rounded base bead
+        new THREE.Vector2(0.79, 0.28),
+        new THREE.Vector2(0.81, 0.62),  // lower body
+        new THREE.Vector2(0.75, 0.78),  // carved waist groove
+        new THREE.Vector2(0.77, 1.05),  // mid waist
+        new THREE.Vector2(0.82, 1.24),  // upper bead
+        new THREE.Vector2(0.85, 1.66),  // upper wall
+        new THREE.Vector2(0.88, 1.80),  // thick rounded wooden lip
+        new THREE.Vector2(0.77, 1.84),  // top rim edge
+        new THREE.Vector2(0.68, 1.78),  // inner lip bevel
+        new THREE.Vector2(0.63, 0.32),  // deep hollow interior wall
+        new THREE.Vector2(0.0, 0.24),   // inner floor
+      ];
 
-      // Compact medieval wooden stave dice cup (proportioned cleanly for mobile)
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.84, 1.08, 1.88, 28, 1, true),
-        woodMat
-      );
-      body.position.y = 0.95;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      this.cupGroup.add(body);
+      const cupGeo = new THREE.LatheGeometry(pts, 36);
+      const cupMesh = new THREE.Mesh(cupGeo, woodMat);
+      cupMesh.castShadow = true;
+      cupMesh.receiveShadow = true;
+      this.cupGroup.add(cupMesh);
 
-      // Carved wooden cup base/top cap
-      const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.85, 0.85, 0.12, 28),
-        new THREE.MeshStandardMaterial({ color: 0x7d4c23, roughness: 0.65, metalness: 0.04 })
-      );
-      cap.position.y = 1.9;
-      cap.castShadow = true;
-      this.cupGroup.add(cap);
+      // Subtle dark interior shadow disk inside the hollow cup
+      const innerShadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), innerWoodMat);
+      innerShadow.rotation.x = -Math.PI / 2;
+      innerShadow.position.y = 0.26;
+      this.cupGroup.add(innerShadow);
 
-      // Carved wood ring & brass boss on top
-      const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.04, 10, 28), hoopMat);
-      topRing.rotation.x = Math.PI / 2;
-      topRing.position.y = 1.96;
-      this.cupGroup.add(topRing);
-
-      const centerBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.06, 16), brassStudMat);
-      centerBoss.position.y = 1.96;
-      this.cupGroup.add(centerBoss);
-
-      // Bottom & upper iron/bronze barrel hoops
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.07, 0.06, 12, 32), hoopMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.08;
-      rim.castShadow = true;
-      this.cupGroup.add(rim);
-
-      const bandLow = new THREE.Mesh(new THREE.TorusGeometry(0.99, 0.045, 10, 32), hoopMat);
-      bandLow.rotation.x = Math.PI / 2;
-      bandLow.position.y = 0.56;
-      this.cupGroup.add(bandLow);
-
-      const bandHigh = new THREE.Mesh(new THREE.TorusGeometry(0.89, 0.045, 10, 32), hoopMat);
-      bandHigh.rotation.x = Math.PI / 2;
-      bandHigh.position.y = 1.52;
-      this.cupGroup.add(bandHigh);
-
-      this.cupGroup.position.set(0, 0.02, this.TRAY_CENTER_Z);
+      this.cupGroup.position.set(0, 0.01, this.TRAY_CENTER_Z);
       this.scene.add(this.cupGroup);
     }
 
@@ -800,12 +801,12 @@
     }
 
     _getLedgeSlotPosition(slotIdx) {
-      // 6 neatly spaced slots that always fit inside portrait phone width
-      const spacing = 0.8;
-      const startX = -2.0;
+      // Picked dice rest directly on the seamless wooden tabletop (no box/rail disconnect!)
+      const spacing = 0.82;
+      const startX = -2.05;
       return {
         x: startX + slotIdx * spacing,
-        y: 0.05 + (this.DIE_HALF * 0.82),
+        y: (this.DIE_HALF * 0.84) + 0.01,
         z: this.LEDGE_Z,
       };
     }
@@ -1071,15 +1072,16 @@
       } else if (this.cupMode === 'slamming') {
         this.cupAnim.t += dt;
         if (this.cupAnim.phase === 'slam') {
-          const p = Math.min(1, this.cupAnim.t / 0.22);
-          const ease = p * p;
-          this.cupGroup.position.set(0, 1.45 * (1 - ease) + 0.02, this.TRAY_CENTER_Z);
-          this.cupGroup.rotation.set(0, 0, -0.08 * (1 - ease));
+          // Tilt upright wooden cup forward to pour dice out onto the table (KCD style!)
+          const p = Math.min(1, this.cupAnim.t / 0.24);
+          const ease = 1 - Math.pow(1 - p, 2);
+          this.cupGroup.position.set(ease * 0.35, 0.85 + Math.sin(p * Math.PI) * 0.35, this.TRAY_CENTER_Z - ease * 0.45);
+          this.cupGroup.rotation.set(ease * 1.45, 0, -ease * 0.22);
         } else if (this.cupAnim.phase === 'lift') {
-          const p = Math.min(1, this.cupAnim.t / 0.45);
+          const p = Math.min(1, this.cupAnim.t / 0.46);
           const ease = 1 - Math.pow(1 - p, 3);
-          this.cupGroup.position.set(ease * 3.8, 0.02 + ease * 4.2, this.TRAY_CENTER_Z - ease * 1.6);
-          this.cupGroup.rotation.set(-ease * 0.35, 0, -ease * 0.75);
+          this.cupGroup.position.set(0.35 + ease * 3.6, 0.85 + ease * 3.5, this.TRAY_CENTER_Z - 0.45 - ease * 1.4);
+          this.cupGroup.rotation.set(1.45 - ease * 0.8, 0, -0.22 - ease * 0.55);
           if (p >= 1) {
             this.cupMode = 'hidden';
             this.cupGroup.visible = false;
