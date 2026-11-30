@@ -38,6 +38,7 @@
     pbar: [$('pbar-0'), $('pbar-1')],
 
     canvasHost: $('canvas-3d-host'),
+    stageContainer: document.querySelector('.stage-container'),
     statusBanner: $('status-banner'),
     dramaticStamp: $('dramatic-stamp'),
     selectionBar: $('selection-bar'),
@@ -123,13 +124,42 @@
     toastTimer = setTimeout(() => els.toast.classList.add('hidden'), duration);
   }
 
-  function showDramaticStamp(text, isHotDice = false, duration = 1800) {
-    els.dramaticStamp.textContent = text;
+  function showDramaticStamp(text, isHotDice = false, duration = 1800, subtitle = '') {
+    els.dramaticStamp.innerHTML = subtitle
+      ? `${text}<span class="stamp-sub">${subtitle}</span>`
+      : text;
     els.dramaticStamp.className = 'dramatic-stamp' + (isHotDice ? ' hotdice-stamp' : '');
     if (stampTimer) clearTimeout(stampTimer);
     stampTimer = setTimeout(() => {
       els.dramaticStamp.classList.add('hidden');
     }, duration);
+  }
+
+  function triggerHotDiceCelebration() {
+    showDramaticStamp('HOT DICE!', true, 2100, '🔥 鸿运当头 · 6颗全中再摇一轮！');
+    SoundFX.playHotDice();
+    if (navigator.vibrate) {
+      navigator.vibrate([30, 40, 65]);
+    }
+    if (els.stageContainer) {
+      els.stageContainer.classList.remove('hotdice-glow');
+      void els.stageContainer.offsetWidth;
+      els.stageContainer.classList.add('hotdice-glow');
+
+      // Spawn celebratory golden sparks drifting up from the board
+      for (let i = 0; i < 20; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'gold-ember';
+        spark.style.left = `${15 + Math.random() * 70}%`;
+        spark.style.top = `${42 + Math.random() * 28}%`;
+        spark.style.setProperty('--dx', `${(Math.random() * 110 - 55).toFixed(0)}px`);
+        spark.style.setProperty('--dy', `${-(90 + Math.random() * 130).toFixed(0)}px`);
+        spark.style.setProperty('--dur', `${(0.95 + Math.random() * 0.65).toFixed(2)}s`);
+        spark.style.animationDelay = `${(Math.random() * 0.25).toFixed(2)}s`;
+        els.stageContainer.appendChild(spark);
+        setTimeout(() => spark.remove(), 1900);
+      }
+    }
   }
 
   function hideDramaticStamp() {
@@ -209,8 +239,7 @@
         ? { type: 'hot_dice', by: 0, message: '热骰！6 颗骰子已入盅，请亲自摇骰！' }
         : { type: 'lock', by: 0, message: `已收好计分骰，请摇晃手机或骰盅（剩 ${g.remainingCount} 颗）` };
       if (lock.hotDice) {
-        showDramaticStamp('热骰！6颗入盅', true, 1200);
-        SoundFX.playHotDice();
+        triggerHotDiceCelebration();
       } else {
         SoundFX.playSelect(true);
       }
@@ -330,8 +359,7 @@
             showDramaticStamp('FARKLE!', false, 2000);
             SoundFX.playFarkle();
           } else if (msg.hotDice) {
-            showDramaticStamp('热骰！全重掷', true, 1400);
-            SoundFX.playHotDice();
+            triggerHotDiceCelebration();
           }
         });
       } else {
@@ -364,6 +392,9 @@
         }
         if (roomState.game.lastEvent && roomState.game.lastEvent.type === 'bank' && prevEvent !== 'bank') {
           SoundFX.playBank();
+        }
+        if (roomState.game.lastEvent && roomState.game.lastEvent.type === 'hot_dice' && prevEvent !== 'hot_dice' && !isRollingAnim) {
+          triggerHotDiceCelebration();
         }
         if (roomState.game.phase === 'gameover' && prevPhase !== 'gameover') {
           SoundFX.playWin();
@@ -582,8 +613,7 @@
         isRollingAnim = false;
         renderGame();
         if (hot) {
-          showDramaticStamp('热骰！全重掷', true, 1400);
-          SoundFX.playHotDice();
+          triggerHotDiceCelebration();
         }
         if (g.currentTurn === 1) {
           runAiDecision();
@@ -804,9 +834,15 @@
       ((g.phase === 'selecting' && g.selectionValid) || (g.phase === 'ready' && g.turnScore > 0));
 
     els.btnKeepRoll.disabled = !canKeepRoll;
+    els.btnKeepRoll.classList.remove('btn-hotdice-ready');
     if (canKeepRoll) {
       const leftAfter = g.rolledDice.length - g.selectedIndices.length;
-      els.btnKeepRoll.textContent = leftAfter === 0 ? '🔥 热骰！收骰重摇' : `继续摇 (剩${leftAfter}颗)`;
+      if (leftAfter === 0) {
+        els.btnKeepRoll.textContent = '🔥 鸿运热骰！6颗全重掷';
+        els.btnKeepRoll.classList.add('btn-hotdice-ready');
+      } else {
+        els.btnKeepRoll.textContent = `继续摇 (剩${leftAfter}颗)`;
+      }
     } else {
       els.btnKeepRoll.textContent = isMyTurn && g.phase === 'ready'
         ? `请摇骰 (${g.remainingCount}颗)`

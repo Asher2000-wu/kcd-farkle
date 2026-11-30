@@ -202,25 +202,26 @@
       });
     }
 
-    // Hot Dice!
+    // Hot Dice! (Exhilarating golden ascending medieval fanfare)
     playHotDice() {
       if (this.muted) return;
       const ctx = this.ensureContext();
       if (!ctx) return;
-      const notes = [587.33, 739.99, 880.0, 1174.66]; // D5 F#5 A5 D6
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51]; // C5 E5 G5 C6 E6
       notes.forEach((freq, idx) => {
-        const t = ctx.currentTime + idx * 0.055;
+        const t = ctx.currentTime + idx * 0.065;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = idx === notes.length - 1 ? 'sine' : 'triangle';
         osc.frequency.setValueAtTime(freq, t);
+        const hold = idx === notes.length - 1 ? 0.55 : 0.28;
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.16, t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+        gain.gain.linearRampToValueAtTime(0.2, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + hold);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(t);
-        osc.stop(t + 0.26);
+        osc.stop(t + hold + 0.02);
       });
     }
 
