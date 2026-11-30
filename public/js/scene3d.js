@@ -6,6 +6,12 @@
   // BoxGeometry face order: 0:+X(3), 1:-X(4), 2:+Y(1), 3:-Y(6), 4:+Z(2), 5:-Z(5)
   const FACE_UP_QUATS = {};
 
+  // Preload tabletop wood texture immediately while user is in the lobby (prevents any pop-in/flash!)
+  const PLANK_TEX_URL = './assets/kcd-planks.jpg?v=10';
+  const preloadedPlankImg = new Image();
+  preloadedPlankImg.decoding = 'async';
+  preloadedPlankImg.src = PLANK_TEX_URL;
+
   function initFaceQuats(THREE) {
     const map = {
       1: new THREE.Euler(0, 0, 0),
@@ -487,26 +493,31 @@
 
     _buildTableAndTray() {
       const THREE = this.THREE;
-      const { map: fallbackOak, bumpMap: oakBump } = createRichOakTableTextures(THREE);
 
-      // Seamless photorealistic oiled walnut/oak wooden tabletop (matching reference screenshot 1)
-      // No scoring box or rail frame — picked dice rest directly on the unified wooden surface!
+      // Use preloaded photorealistic KCD oak planks texture synchronously on frame 1 (zero flash!)
       const tableMat = new THREE.MeshStandardMaterial({
-        map: fallbackOak,
-        bumpMap: oakBump,
-        bumpScale: 0.025,
+        color: 0xffffff,
         roughness: 0.78,
         metalness: 0.01,
       });
 
-      const loader = new THREE.TextureLoader();
-      loader.load('./assets/kcd-planks.jpg?v=9', (photoTex) => {
+      const applyLoadedPlanks = () => {
+        const photoTex = new THREE.Texture(preloadedPlankImg);
         photoTex.colorSpace = THREE.SRGBColorSpace;
         photoTex.anisotropy = 4;
+        photoTex.needsUpdate = true;
         tableMat.map = photoTex;
-        tableMat.bumpMap = null;
+        tableMat.color.setHex(0xffffff);
         tableMat.needsUpdate = true;
-      });
+      };
+
+      if (preloadedPlankImg.complete && preloadedPlankImg.naturalWidth > 0) {
+        applyLoadedPlanks();
+      } else {
+        // Warm matching solid oak base color until image finishes (avoids jarring texture swap)
+        tableMat.color.setHex(0x6e431c);
+        preloadedPlankImg.addEventListener('load', applyLoadedPlanks, { once: true });
+      }
 
       const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), tableMat);
       tableMesh.rotation.x = -Math.PI / 2;
