@@ -215,27 +215,22 @@
     c.height = 256;
     const ctx = c.getContext('2d');
 
-    // Aged carved ivory / bone gradient
-    const bg = ctx.createRadialGradient(112, 108, 18, 128, 128, 180);
-    bg.addColorStop(0, '#f3e5c3');
-    bg.addColorStop(0.7, '#dfcca0');
-    bg.addColorStop(1, '#b89f6f');
+    // Clean, creamy antique ivory bone surface (matching reference screenshot — NO harsh dark box border!)
+    const bg = ctx.createRadialGradient(118, 112, 20, 128, 128, 195);
+    bg.addColorStop(0, '#f2e6c6');
+    bg.addColorStop(0.75, '#e5d4a8');
+    bg.addColorStop(1, '#d4be8c');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle bone pores & age patina
-    for (let i = 0; i < 450; i++) {
-      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(95, 68, 35, 0.08)' : 'rgba(255, 250, 235, 0.09)';
+    // Very subtle natural bone patina
+    for (let i = 0; i < 240; i++) {
+      ctx.fillStyle = Math.random() > 0.5 ? 'rgba(110, 78, 38, 0.045)' : 'rgba(255, 252, 240, 0.06)';
       ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
     }
 
-    // Soft bevel border shading
-    ctx.strokeStyle = 'rgba(85, 58, 28, 0.35)';
-    ctx.lineWidth = 12;
-    ctx.strokeRect(6, 6, 244, 244);
-
-    // Pip positions
-    const L = 66, M = 128, R = 190;
+    // Crisp, well-proportioned circular espresso-brown pips (exact match to reference bone dice)
+    const L = 70, M = 128, R = 186;
     const coords = {
       1: [[M, M]],
       2: [[L, L], [R, R]],
@@ -245,21 +240,20 @@
       6: [[L, L], [R, L], [L, M], [R, M], [L, R], [R, R]],
     }[value];
 
-    const radius = value === 1 ? 26 : 19;
-    const pipColor = value === 1 ? '#6e1914' : '#2a180d';
+    const radius = value === 1 ? 19 : 16.5;
 
     coords.forEach(([px, py]) => {
-      // Engraved rim highlight
-      ctx.fillStyle = 'rgba(255, 248, 230, 0.45)';
+      // Soft carved lip
+      ctx.fillStyle = 'rgba(255, 250, 236, 0.35)';
       ctx.beginPath();
-      ctx.arc(px + 1.5, py + 2, radius + 1.5, 0, Math.PI * 2);
+      ctx.arc(px + 1, py + 1.5, radius + 1.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Deep carved pip recess
-      const pg = ctx.createRadialGradient(px - 3, py - 3, 2, px, py, radius);
-      pg.addColorStop(0, value === 1 ? '#92261e' : '#3d2415');
-      pg.addColorStop(0.75, pipColor);
-      pg.addColorStop(1, '#120904');
+      // Deep espresso-brown recessed pip
+      const pg = ctx.createRadialGradient(px - 2, py - 2, 1.5, px, py, radius);
+      pg.addColorStop(0, '#3a1f0e');
+      pg.addColorStop(0.7, '#221006');
+      pg.addColorStop(1, '#120702');
       ctx.fillStyle = pg;
       ctx.beginPath();
       ctx.arc(px, py, radius, 0, Math.PI * 2);
@@ -268,15 +262,16 @@
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     return tex;
   }
 
-  // Create softly beveled 3D cube geometry for realistic bone dice edges
-  function createBeveledDieGeometry(THREE, size = 1.02) {
-    const geom = new THREE.BoxGeometry(size, size, size, 4, 4, 4);
+  // Smooth rounded-edge 3D bone cube geometry (chunky, tactile, catches warm light on bevels)
+  function createBeveledDieGeometry(THREE, size = 1.12) {
+    const geom = new THREE.BoxGeometry(size, size, size, 6, 6, 6);
     const pos = geom.attributes.position;
     const half = size / 2;
-    const bevel = 0.085;
+    const bevel = 0.13;
     const v = new THREE.Vector3();
 
     for (let i = 0; i < pos.count; i++) {
@@ -424,42 +419,50 @@
 
     _buildTableAndTray() {
       const THREE = this.THREE;
-      const { map: oakMap, bumpMap: oakBump } = createRichOakTableTextures(THREE);
-      const grooveWoodTex = createWoodTexture(THREE, '#5e3617', '#351b08', 2);
+      const { map: fallbackOak, bumpMap: oakBump } = createRichOakTableTextures(THREE);
+      const grooveWoodTex = createWoodTexture(THREE, '#4a2810', '#2b1506', 2);
 
-      // Entire screen IS the warm textured aged-oak dice table (full-bleed, no cramped box rails)
-      const tableMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(18, 22),
-        new THREE.MeshStandardMaterial({
-          map: oakMap,
-          bumpMap: oakBump,
-          bumpScale: 0.04,
-          roughness: 0.68,
-          metalness: 0.04,
-        })
-      );
+      // Photorealistic oiled honey-chestnut/walnut wood tabletop texture (matching reference)
+      const tableMat = new THREE.MeshStandardMaterial({
+        map: fallbackOak,
+        bumpMap: oakBump,
+        bumpScale: 0.025,
+        roughness: 0.62,
+        metalness: 0.04,
+      });
+
+      const loader = new THREE.TextureLoader();
+      loader.load('./assets/wood-table.jpg?v=6', (photoTex) => {
+        photoTex.colorSpace = THREE.SRGBColorSpace;
+        photoTex.anisotropy = 4;
+        tableMat.map = photoTex;
+        tableMat.bumpMap = null;
+        tableMat.needsUpdate = true;
+      });
+
+      // Entire screen IS the photorealistic oiled wood dice table (no outer box rails)
+      const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(14, 16), tableMat);
       tableMesh.rotation.x = -Math.PI / 2;
       tableMesh.position.y = 0;
       tableMesh.receiveShadow = true;
       this.scene.add(tableMesh);
 
-      // Sleek carved dark-walnut scoring groove at top of the table (where picked dice rest!)
+      // Sleek recessed dark-walnut scoring strip at top of table for picked dice
       const grooveW = 6.2;
       const grooveMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(grooveW, 0.08, 1.24),
-        new THREE.MeshStandardMaterial({ map: grooveWoodTex, roughness: 0.72, metalness: 0.05 })
+        new THREE.BoxGeometry(grooveW, 0.05, 1.2),
+        new THREE.MeshStandardMaterial({ map: grooveWoodTex, roughness: 0.72, metalness: 0.05, transparent: true, opacity: 0.78 })
       );
-      grooveMesh.position.set(0, 0.04, this.LEDGE_Z);
+      grooveMesh.position.set(0, 0.025, this.LEDGE_Z);
       grooveMesh.receiveShadow = true;
       this.scene.add(grooveMesh);
 
-      // Subtle inlaid tarnished-brass divider bar separating scoring shelf & rolling surface
+      // Fine inlaid brass divider line separating scoring shelf & rolling surface
       const brassTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(grooveW, 0.05, 0.07),
-        new THREE.MeshStandardMaterial({ color: 0xd4a952, roughness: 0.34, metalness: 0.8 })
+        new THREE.BoxGeometry(grooveW, 0.035, 0.055),
+        new THREE.MeshStandardMaterial({ color: 0xd9ad55, roughness: 0.34, metalness: 0.8 })
       );
-      brassTrim.position.set(0, 0.055, this.LEDGE_Z + 0.64);
-      brassTrim.castShadow = true;
+      brassTrim.position.set(0, 0.04, this.LEDGE_Z + 0.62);
       this.scene.add(brassTrim);
     }
 

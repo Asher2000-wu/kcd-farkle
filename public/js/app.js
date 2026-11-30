@@ -78,6 +78,7 @@
   let isRollingAnim = false;
   let isHolding = false;
   let holdTimer = null;
+  let maxHoldTimer = null;
   let holdStartTime = 0;
   let lastPointer = null;
   let lastRattleSoundTime = 0;
@@ -216,8 +217,19 @@
   }
 
   // ==================== HOLD / DRAG-TO-SHAKE ====================
+  function clearHoldTimers() {
+    if (holdTimer) {
+      clearInterval(holdTimer);
+      holdTimer = null;
+    }
+    if (maxHoldTimer) {
+      clearTimeout(maxHoldTimer);
+      maxHoldTimer = null;
+    }
+  }
+
   function startHoldShake(e) {
-    if (!canLocalPlayerRoll()) return;
+    if (isHolding || !canLocalPlayerRoll()) return;
     if (e && e.cancelable) e.preventDefault();
     SoundFX.unlock();
     if (ShakeController.permissionState === 'prompt') {
@@ -234,10 +246,13 @@
     driveCupMotion(-9, 5, 0.65, true);
     sendShakePulse(-9, 5, 0.65);
 
-    if (holdTimer) clearInterval(holdTimer);
+    clearHoldTimers();
     let side = 1;
     holdTimer = setInterval(() => {
-      if (!isHolding) return;
+      if (!isHolding) {
+        clearHoldTimers();
+        return;
+      }
       side = -side;
       const ax = side * (7 + Math.random() * 5);
       const ay = Math.random() * 6 - 3;
@@ -246,6 +261,11 @@
       sendShakePulse(ax, ay, intensity);
       if (navigator.vibrate) navigator.vibrate(12);
     }, 185);
+
+    // Safety cap: even if a mobile browser swallows pointerup/touchend, never shake forever
+    maxHoldTimer = setTimeout(() => {
+      if (isHolding) endHoldShake();
+    }, 2600);
   }
 
   function moveHoldShake(e) {
@@ -268,10 +288,7 @@
     if (!isHolding) return;
     isHolding = false;
     lastPointer = null;
-    if (holdTimer) {
-      clearInterval(holdTimer);
-      holdTimer = null;
-    }
+    clearHoldTimers();
 
     const heldMs = Date.now() - holdStartTime;
     if (heldMs < 260) {
@@ -414,6 +431,8 @@
   }
 
   function commitRollAction() {
+    isHolding = false;
+    clearHoldTimers();
     if (mode === 'online') {
       isRollingAnim = true;
       sendWS({ type: 'roll' });
@@ -942,6 +961,9 @@
   window.addEventListener('pointermove', moveHoldShake);
   window.addEventListener('pointerup', endHoldShake);
   window.addEventListener('pointercancel', endHoldShake);
+  window.addEventListener('touchend', endHoldShake, { passive: true });
+  window.addEventListener('touchcancel', endHoldShake, { passive: true });
+  window.addEventListener('blur', endHoldShake);
 
   els.btnKeepRoll.addEventListener('click', () => {
     lockAndPrepareCup();
