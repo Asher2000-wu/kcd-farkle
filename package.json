@@ -1,0 +1,12 @@
+{
+  "name": "kcd-farkle",
+  "version": "1.0.0",
+  "description": "《天国：拯救》法克尔(Farkle)双人联机摇骰子手机网页游戏",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

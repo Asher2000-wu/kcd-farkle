@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#24160e" />
+  <title>酒馆法克尔 · 天国拯救双人摇骰子</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== LOBBY VIEW ==================== -->
+    <section id="lobby-view" class="view active">
+      <div class="lobby-card">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">🎲</div>
+          <h1>酒馆法克尔</h1>
+          <p class="subtitle">《天国：拯救》双人联机摇骰子</p>
+        </div>
+
+        <div class="field-group">
+          <label for="player-name">你的昵称</label>
+          <input id="player-name" type="text" maxlength="12" placeholder="输入昵称（如：亨利）" autocomplete="off" />
+        </div>
+
+        <div class="field-group">
+          <label>积分目标</label>
+          <div class="target-pills" id="lobby-targets">
+            <button type="button" class="pill" data-target="1500">1500</button>
+            <button type="button" class="pill" data-target="2000">2000</button>
+            <button type="button" class="pill active" data-target="4000">4000</button>
+            <button type="button" class="pill" data-target="6000">6000</button>
+            <button type="button" class="pill" data-target="10000">10000</button>
+          </div>
+        </div>
+
+        <div class="lobby-actions">
+          <button id="btn-create-room" class="btn btn-primary btn-lg">创建联机房间</button>
+          <div class="join-row">
+            <input id="room-code-input" type="text" maxlength="4" placeholder="输入4位房间号" autocomplete="off" />
+            <button id="btn-join-room" class="btn btn-secondary">加入房间</button>
+          </div>
+          <button id="btn-play-ai" class="btn btn-ghost">单人试玩（对战酒馆老板）</button>
+        </div>
+
+        <div class="lobby-footer">
+          <button id="btn-lobby-rules" class="text-btn">查看计分规则</button>
+          <span class="dot">·</span>
+          <span class="shake-tip">支持手机摇一摇</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WAITING ROOM MODAL ==================== -->
+    <section id="waiting-view" class="view">
+      <div class="lobby-card waiting-card">
+        <p class="waiting-label">房间已创建 · 等待好友加入</p>
+        <div class="room-code-display" id="waiting-room-code">----</div>
+        <p class="waiting-target">积分目标：<strong id="waiting-target-score">4000</strong> 分</p>
+        <div class="waiting-actions">
+          <button id="btn-copy-link" class="btn btn-primary btn-lg">复制邀请链接</button>
+          <button id="btn-cancel-room" class="btn btn-ghost">取消并返回</button>
+        </div>
+        <p class="waiting-hint">好友打开链接即可直接进入牌桌</p>
+      </div>
+    </section>
+
+    <!-- ==================== GAME TABLE VIEW ==================== -->
+    <section id="game-view" class="view">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-left">
+          <button id="btn-exit-game" class="icon-btn" title="退出对局" aria-label="退出对局">✕</button>
+          <span class="badge" id="room-badge">单人</span>
+          <span class="badge badge-gold">目标 <strong id="target-display">4000</strong></span>
+        </div>
+        <div class="top-right">
+          <button id="btn-enable-shake" class="pill-btn hidden">开启摇一摇</button>
+          <button id="btn-mute" class="icon-btn" title="音效开关" aria-label="音效开关">🔊</button>
+          <button id="btn-rules" class="icon-btn" title="规则说明" aria-label="规则说明">?</button>
+        </div>
+      </header>
+
+      <!-- Scoreboard -->
+      <section class="scoreboard">
+        <div class="player-card" id="pcard-0">
+          <div class="pcard-top">
+            <span class="pname" id="pname-0">玩家1</span>
+            <span class="ptag" id="ptag-0"></span>
+          </div>
+          <div class="pscore-row">
+            <span class="pscore" id="pscore-0">0</span>
+            <span class="pturn-add" id="pturn-0"></span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="pbar-0"></div></div>
+        </div>
+
+        <div class="player-card" id="pcard-1">
+          <div class="pcard-top">
+            <span class="pname" id="pname-1">玩家2</span>
+            <span class="ptag" id="ptag-1"></span>
+          </div>
+          <div class="pscore-row">
+            <span class="pscore" id="pscore-1">0</span>
+            <span class="pturn-add" id="pturn-1"></span>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="pbar-1"></div></div>
+        </div>
+      </section>
+
+      <!-- Table Mat -->
+      <main class="table-area">
+        <div class="status-banner" id="status-banner">准备掷骰</div>
+
+        <div class="dice-stage" id="dice-stage">
+          <!-- Leather & Brass Dice Cup -->
+          <div class="cup-wrapper" id="cup-wrapper" role="button" tabindex="0" aria-label="骰盅">
+            <div class="cup-shadow"></div>
+            <svg class="dice-cup-svg" viewBox="0 0 160 175" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="leatherGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#3a2012"/>
+                  <stop offset="35%" stop-color="#6b3d22"/>
+                  <stop offset="70%" stop-color="#4e2b17"/>
+                  <stop offset="100%" stop-color="#2a150b"/>
+                </linearGradient>
+                <linearGradient id="brassGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#8b6523"/>
+                  <stop offset="40%" stop-color="#e5c16c"/>
+                  <stop offset="75%" stop-color="#b68938"/>
+                  <stop offset="100%" stop-color="#6b4b15"/>
+                </linearGradient>
+              </defs>
+              <!-- Cup body (inverted for slamming/covering) -->
+              <path d="M36 28 C36 16, 124 16, 124 28 L138 142 C138 158, 22 158, 22 142 Z" fill="url(#leatherGrad)" stroke="#1d0e07" stroke-width="3"/>
+              <!-- Top cap -->
+              <ellipse cx="80" cy="28" rx="44" ry="12" fill="#4f2c18" stroke="#1d0e07" stroke-width="2.5"/>
+              <ellipse cx="80" cy="28" rx="34" ry="7.5" fill="none" stroke="url(#brassGrad)" stroke-width="2" opacity="0.8"/>
+              <!-- Decorative brass bands -->
+              <path d="M33 54 C52 63, 108 63, 127 54 L128 63 C108 72, 52 72, 32 63 Z" fill="url(#brassGrad)"/>
+              <path d="M24 128 C48 140, 112 140, 136 128 L137 139 C112 152, 48 152, 23 139 Z" fill="url(#brassGrad)"/>
+              <!-- Stitching detail -->
+              <line x1="80" y1="68" x2="80" y2="128" stroke="#c99b4a" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.45"/>
+              <!-- Emblem -->
+              <circle cx="80" cy="96" r="16" fill="#2a150b" stroke="url(#brassGrad)" stroke-width="2.5"/>
+              <circle cx="74" cy="91" r="2.6" fill="#e5c16c"/>
+              <circle cx="86" cy="101" r="2.6" fill="#e5c16c"/>
+              <circle cx="80" cy="96" r="2.6" fill="#e5c16c"/>
+            </svg>
+            <div class="cup-prompt" id="cup-prompt">摇晃手机 或 按住摇骰</div>
+          </div>
+
+          <!-- Rolled Dice Tray -->
+          <div class="rolled-dice-area" id="rolled-dice-area"></div>
+        </div>
+
+        <!-- Selection Feedback -->
+        <div class="selection-bar" id="selection-bar">
+          <span id="selection-text">点击骰子选择计分组合</span>
+        </div>
+
+        <!-- Kept Dice & Turn Bank -->
+        <div class="kept-tray">
+          <div class="kept-left">
+            <span class="kept-label">本回合已选</span>
+            <div class="kept-dice-list" id="kept-dice-list"></div>
+          </div>
+          <div class="turn-score-box">
+            <span class="turn-label">暂存分</span>
+            <strong class="turn-value" id="turn-score-value">0</strong>
+          </div>
+        </div>
+      </main>
+
+      <!-- Bottom Action Controls -->
+      <footer class="action-bar" id="action-bar">
+        <button id="btn-roll" class="btn btn-primary btn-lg full-width">按住摇骰 / 点击速摇</button>
+        <div class="dual-actions hidden" id="dual-actions">
+          <button id="btn-keep-roll" class="btn btn-primary btn-lg" disabled>继续摇</button>
+          <button id="btn-bank" class="btn btn-gold btn-lg" disabled>见好就收</button>
+        </div>
+        <div class="opponent-wait hidden" id="opponent-wait">等待对手操作...</div>
+      </footer>
+    </section>
+
+    <!-- ==================== RULES MODAL ==================== -->
+    <div id="rules-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>法克尔 (Farkle) 计分规则</h2>
+          <button class="icon-btn" id="btn-close-rules">✕</button>
+        </div>
+        <div class="modal-body rules-content">
+          <p class="rules-intro">每回合掷 6 颗骰子，挑选计分骰子后可选择<strong>继续摇剩余骰子</strong>或<strong>见好就收</strong>。若某次掷出无任何可计分点数，则<strong>爆掉（本回合清零）</strong>！6 颗全计分触发<strong>热骰</strong>，全部重掷！</p>
+          <table class="rules-table">
+            <tbody>
+              <tr><td>单个 1 / 单个 5</td><td><strong>100</strong> / <strong>50</strong> 分</td></tr>
+              <tr><td>三个 1</td><td><strong>1000</strong> 分</td></tr>
+              <tr><td>三个 2～6</td><td>点数 × <strong>100</strong>（200～600 分）</td></tr>
+              <tr><td>四个 / 五个 / 六个相同</td><td>在三条基础上每多 1 颗<strong>翻倍</strong>（2×/4×/8×）</td></tr>
+              <tr><td>小顺 (1-2-3-4-5)</td><td><strong>500</strong> 分</td></tr>
+              <tr><td>大顺 (2-3-4-5-6)</td><td><strong>750</strong> 分</td></tr>
+              <tr><td>全顺 (1-2-3-4-5-6)</td><td><strong>1500</strong> 分</td></tr>
+            </tbody>
+          </table>
+          <p class="rules-note">💡 手机游玩时，轮到你或选好骰子后，直接<strong>摇晃手机</strong>即可模拟摇骰并开盅！</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== GAME OVER MODAL ==================== -->
+    <div id="gameover-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card gameover-card">
+        <div class="gameover-emoji" id="gameover-emoji">🏆</div>
+        <h2 id="gameover-title">恭喜获胜！</h2>
+        <p id="gameover-desc"></p>
+        <div class="gameover-scores" id="gameover-scores"></div>
+        <div class="field-group">
+          <label>下局积分目标</label>
+          <div class="target-pills compact" id="rematch-targets">
+            <button type="button" class="pill" data-target="1500">1500</button>
+            <button type="button" class="pill" data-target="2000">2000</button>
+            <button type="button" class="pill active" data-target="4000">4000</button>
+            <button type="button" class="pill" data-target="6000">6000</button>
+            <button type="button" class="pill" data-target="10000">10000</button>
+          </div>
+        </div>
+        <div class="gameover-actions">
+          <button id="btn-rematch" class="btn btn-primary btn-lg">再来一局</button>
+          <button id="btn-back-lobby" class="btn btn-ghost">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="/js/farkle.js"></script>
+  <script src="/js/sound.js"></script>
+  <script src="/js/shake.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
