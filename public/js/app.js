@@ -76,8 +76,14 @@
   };
 
   // ==================== APP STATE ====================
+  const USE_P2P =
+    location.protocol === 'file:' ||
+    location.hostname.endsWith('github.io') ||
+    new URLSearchParams(location.search).get('p2p') === '1';
+
   let mode = null; // 'online' | 'ai'
   let ws = null;
+  let p2p = null;
   let yourIndex = 0;
   let roomState = null;
   let selectedTarget = 4000;
@@ -249,7 +255,67 @@
     }
   }
 
-  // ==================== ONLINE WEBSOCKET ====================
+  // ==================== ONLINE TRANSPORT (WS / P2P) ====================
+  function handleRemoteMessage(msg) {
+    if (!msg) return;
+
+    if (msg.type === 'error') {
+      isRollingAnim = false;
+      showToast(msg.message);
+      return;
+    }
+
+    if (msg.type === 'shake_pulse') {
+      els.rolledDiceArea.innerHTML = '';
+      pulseCupShake(msg.intensity || 0.75);
+      return;
+    }
+
+    if (msg.type === 'roll_result') {
+      const count = msg.rolled ? msg.rolled.length : 6;
+      diceRotations = Array.from({ length: count }, () => (Math.random() * 14 - 7).toFixed(1) + 'deg');
+      playSlamAndOpen(count, () => {
+        renderGame();
+        if (msg.farkle) {
+          setTimeout(() => SoundFX.playFarkle(), 220);
+        } else if (msg.hotDice) {
+          setTimeout(() => SoundFX.playHotDice(), 160);
+        }
+      });
+      return;
+    }
+
+    if (msg.type === 'opponent_left') {
+      showToast(msg.message || '对手已离开');
+      exitToLobby();
+      return;
+    }
+
+    if (msg.type === 'state') {
+      const prevPhase = roomState ? roomState.game.phase : null;
+      const prevEvent = roomState && roomState.game.lastEvent ? roomState.game.lastEvent.type : null;
+      yourIndex = msg.yourIndex;
+      roomState = msg.state;
+
+      if (roomState.game.phase === 'waiting') {
+        els.waitingRoomCode.textContent = roomState.code;
+        els.waitingTargetScore.textContent = roomState.game.targetScore;
+        showView('waiting');
+      } else {
+        showView('game');
+        if (!isRollingAnim) {
+          renderGame();
+        }
+        if (roomState.game.lastEvent && roomState.game.lastEvent.type === 'bank' && prevEvent !== 'bank') {
+          SoundFX.playBank();
+        }
+        if (roomState.game.phase === 'gameover' && prevPhase !== 'gameover') {
+          SoundFX.playWin();
+        }
+      }
+    }
+  }
+
   function connectWS(onOpen) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       onOpen();
@@ -273,66 +339,25 @@
     ws.onmessage = (evt) => {
       let msg;
       try { msg = JSON.parse(evt.data); } catch { return; }
-
-      if (msg.type === 'error') {
-        isRollingAnim = false;
-        showToast(msg.message);
-        return;
-      }
-
-      if (msg.type === 'shake_pulse') {
-        els.rolledDiceArea.innerHTML = '';
-        pulseCupShake(msg.intensity || 0.75);
-        return;
-      }
-
-      if (msg.type === 'roll_result') {
-        const count = msg.rolled ? msg.rolled.length : 6;
-        diceRotations = Array.from({ length: count }, () => (Math.random() * 14 - 7).toFixed(1) + 'deg');
-        playSlamAndOpen(count, () => {
-          renderGame();
-          if (msg.farkle) {
-            setTimeout(() => SoundFX.playFarkle(), 220);
-          } else if (msg.hotDice) {
-            setTimeout(() => SoundFX.playHotDice(), 160);
-          }
-        });
-        return;
-      }
-
-      if (msg.type === 'opponent_left') {
-        showToast(msg.message || '对手已离开');
-        exitToLobby();
-        return;
-      }
-
-      if (msg.type === 'state') {
-        const prevPhase = roomState ? roomState.game.phase : null;
-        const prevEvent = roomState && roomState.game.lastEvent ? roomState.game.lastEvent.type : null;
-        yourIndex = msg.yourIndex;
-        roomState = msg.state;
-
-        if (roomState.game.phase === 'waiting') {
-          els.waitingRoomCode.textContent = roomState.code;
-          els.waitingTargetScore.textContent = roomState.game.targetScore;
-          showView('waiting');
-        } else {
-          showView('game');
-          if (!isRollingAnim) {
-            renderGame();
-          }
-          if (roomState.game.lastEvent && roomState.game.lastEvent.type === 'bank' && prevEvent !== 'bank') {
-            SoundFX.playBank();
-          }
-          if (roomState.game.phase === 'gameover' && prevPhase !== 'gameover') {
-            SoundFX.playWin();
-          }
-        }
-      }
+      handleRemoteMessage(msg);
     };
   }
 
+  function ensureP2P() {
+    if (!p2p) {
+      p2p = new P2PTransport(handleRemoteMessage, (errText) => {
+        isRollingAnim = false;
+        showToast(errText);
+      });
+    }
+    return p2p;
+  }
+
   function sendWS(payload) {
+    if (USE_P2P) {
+      if (p2p) p2p.send(payload);
+      return;
+    }
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(payload));
     }
@@ -791,6 +816,10 @@
       try { ws.close(); } catch {}
       ws = null;
     }
+    if (p2p) {
+      try { p2p.close(); } catch {}
+      p2p = null;
+    }
     roomState = null;
     mode = null;
     els.gameoverModal.classList.add('hidden');
@@ -856,9 +885,14 @@
     SoundFX.unlock();
     if (ShakeController.permissionState === 'prompt') requestShakePermissionSilent();
     mode = 'online';
-    connectWS(() => {
-      sendWS({ type: 'create_room', name: getPlayerName(), targetScore: selectedTarget });
-    });
+    if (USE_P2P) {
+      showToast('正在创建联机房间...');
+      ensureP2P().createRoom(getPlayerName(), selectedTarget);
+    } else {
+      connectWS(() => {
+        sendWS({ type: 'create_room', name: getPlayerName(), targetScore: selectedTarget });
+      });
+    }
   });
 
   els.btnJoinRoom.addEventListener('click', () => {
@@ -870,9 +904,14 @@
     SoundFX.unlock();
     if (ShakeController.permissionState === 'prompt') requestShakePermissionSilent();
     mode = 'online';
-    connectWS(() => {
-      sendWS({ type: 'join_room', code, name: getPlayerName() });
-    });
+    if (USE_P2P) {
+      showToast('正在连接房间...');
+      ensureP2P().joinRoom(code, getPlayerName());
+    } else {
+      connectWS(() => {
+        sendWS({ type: 'join_room', code, name: getPlayerName() });
+      });
+    }
   });
 
   els.btnPlayAi.addEventListener('click', () => {
