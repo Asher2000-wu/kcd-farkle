@@ -500,7 +500,7 @@
       });
 
       const loader = new THREE.TextureLoader();
-      loader.load('./assets/wood-table.jpg?v=8', (photoTex) => {
+      loader.load('./assets/kcd-planks.jpg?v=9', (photoTex) => {
         photoTex.colorSpace = THREE.SRGBColorSpace;
         photoTex.anisotropy = 4;
         tableMat.map = photoTex;
@@ -508,7 +508,7 @@
         tableMat.needsUpdate = true;
       });
 
-      const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(18, 22), tableMat);
+      const tableMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), tableMat);
       tableMesh.rotation.x = -Math.PI / 2;
       tableMesh.position.y = 0;
       tableMesh.receiveShadow = true;
@@ -530,28 +530,48 @@
         metalness: 0.0,
       });
 
-      const innerWoodMat = new THREE.MeshStandardMaterial({
-        color: 0x3b210d,
-        roughness: 0.95,
+      // Flat solid wood-grain top texture (concentric turned oak rings so it NEVER looks like a bowl!)
+      const topC = document.createElement('canvas');
+      topC.width = 256;
+      topC.height = 256;
+      const tctx = topC.getContext('2d');
+      tctx.fillStyle = '#8b5727';
+      tctx.fillRect(0, 0, 256, 256);
+      for (let r = 12; r < 126; r += 7) {
+        tctx.strokeStyle = r % 14 === 0 ? 'rgba(46, 22, 7, 0.28)' : 'rgba(230, 180, 120, 0.1)';
+        tctx.lineWidth = 2;
+        tctx.beginPath();
+        tctx.arc(128, 128, r, 0, Math.PI * 2);
+        tctx.stroke();
+      }
+      for (let y = 0; y < 256; y += 3) {
+        tctx.strokeStyle = 'rgba(40, 18, 5, 0.14)';
+        tctx.lineWidth = 1;
+        tctx.beginPath();
+        tctx.moveTo(0, y);
+        tctx.lineTo(256, y);
+        tctx.stroke();
+      }
+      const topTex = new THREE.CanvasTexture(topC);
+      topTex.colorSpace = THREE.SRGBColorSpace;
+      const topWoodMat = new THREE.MeshStandardMaterial({
+        map: topTex,
+        roughness: 0.88,
         metalness: 0.0,
       });
 
-      // Authentic KCD lathe-turned medieval wooden dice cup profile (upright hollow cup with carved waist bands)
+      // Inverted lathe-turned medieval wooden dice cup (flat solid wooden base facing UP, rim resting on table)
       const pts = [
-        new THREE.Vector2(0.0, 0.0),
-        new THREE.Vector2(0.76, 0.0),   // solid wooden foot
-        new THREE.Vector2(0.84, 0.14),  // rounded base bead
-        new THREE.Vector2(0.79, 0.28),
-        new THREE.Vector2(0.81, 0.62),  // lower body
-        new THREE.Vector2(0.75, 0.78),  // carved waist groove
-        new THREE.Vector2(0.77, 1.05),  // mid waist
-        new THREE.Vector2(0.82, 1.24),  // upper bead
-        new THREE.Vector2(0.85, 1.66),  // upper wall
-        new THREE.Vector2(0.88, 1.80),  // thick rounded wooden lip
-        new THREE.Vector2(0.77, 1.84),  // top rim edge
-        new THREE.Vector2(0.68, 1.78),  // inner lip bevel
-        new THREE.Vector2(0.63, 0.32),  // deep hollow interior wall
-        new THREE.Vector2(0.0, 0.24),   // inner floor
+        new THREE.Vector2(0.86, 0.0),   // wooden rim resting on table
+        new THREE.Vector2(0.89, 0.12),  // rounded lip bead
+        new THREE.Vector2(0.84, 0.28),
+        new THREE.Vector2(0.82, 0.62),  // lower carved waist
+        new THREE.Vector2(0.76, 0.84),  // lathe waist groove
+        new THREE.Vector2(0.79, 1.15),  // mid body
+        new THREE.Vector2(0.81, 1.48),  // upper bead
+        new THREE.Vector2(0.78, 1.72),  // tapered top shoulder
+        new THREE.Vector2(0.72, 1.84),  // crisp flat top bevel
+        new THREE.Vector2(0.0, 1.84),   // completely flat solid wooden top!
       ];
 
       const cupGeo = new THREE.LatheGeometry(pts, 36);
@@ -560,11 +580,12 @@
       cupMesh.receiveShadow = true;
       this.cupGroup.add(cupMesh);
 
-      // Subtle dark interior shadow disk inside the hollow cup
-      const innerShadow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), innerWoodMat);
-      innerShadow.rotation.x = -Math.PI / 2;
-      innerShadow.position.y = 0.26;
-      this.cupGroup.add(innerShadow);
+      // Flat solid turned-wood top face cap
+      const flatTop = new THREE.Mesh(new THREE.CircleGeometry(0.73, 36), topWoodMat);
+      flatTop.rotation.x = -Math.PI / 2;
+      flatTop.position.y = 1.845;
+      flatTop.receiveShadow = true;
+      this.cupGroup.add(flatTop);
 
       this.cupGroup.position.set(0, 0.01, this.TRAY_CENTER_Z);
       this.scene.add(this.cupGroup);
@@ -1072,16 +1093,17 @@
       } else if (this.cupMode === 'slamming') {
         this.cupAnim.t += dt;
         if (this.cupAnim.phase === 'slam') {
-          // Tilt upright wooden cup forward to pour dice out onto the table (KCD style!)
-          const p = Math.min(1, this.cupAnim.t / 0.24);
-          const ease = 1 - Math.pow(1 - p, 2);
-          this.cupGroup.position.set(ease * 0.35, 0.85 + Math.sin(p * Math.PI) * 0.35, this.TRAY_CENTER_Z - ease * 0.45);
-          this.cupGroup.rotation.set(ease * 1.45, 0, -ease * 0.22);
+          // Crisp weighty slam onto the wooden planks
+          const p = Math.min(1, this.cupAnim.t / 0.22);
+          const ease = p * p;
+          this.cupGroup.position.set(0, 1.35 * (1 - ease) + 0.01, this.TRAY_CENTER_Z);
+          this.cupGroup.rotation.set(0, 0, -0.07 * (1 - ease));
         } else if (this.cupAnim.phase === 'lift') {
-          const p = Math.min(1, this.cupAnim.t / 0.46);
+          // Smooth lift & tilt aside to reveal tumbling 3D dice
+          const p = Math.min(1, this.cupAnim.t / 0.45);
           const ease = 1 - Math.pow(1 - p, 3);
-          this.cupGroup.position.set(0.35 + ease * 3.6, 0.85 + ease * 3.5, this.TRAY_CENTER_Z - 0.45 - ease * 1.4);
-          this.cupGroup.rotation.set(1.45 - ease * 0.8, 0, -0.22 - ease * 0.55);
+          this.cupGroup.position.set(ease * 3.6, 0.01 + ease * 4.0, this.TRAY_CENTER_Z - ease * 1.4);
+          this.cupGroup.rotation.set(-ease * 0.32, 0, -ease * 0.72);
           if (p >= 1) {
             this.cupMode = 'hidden';
             this.cupGroup.visible = false;
