@@ -160,8 +160,49 @@
     return best;
   }
 
+  /**
+   * Cryptographically unbiased uniform die roll (exact 1/6 probability per face).
+   * Uses Node crypto.randomInt on server and Web Crypto API with rejection sampling in browser.
+   * @param {number} count
+   * @returns {number[]}
+   */
+  function rollDice(count) {
+    const n = Math.max(0, Math.min(6, Number(count) || 0));
+    const result = [];
+
+    if (typeof require === 'function') {
+      try {
+        const nodeCrypto = require('crypto');
+        for (let i = 0; i < n; i++) {
+          result.push(nodeCrypto.randomInt(1, 7));
+        }
+        return result;
+      } catch {}
+    }
+
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint8Array(16);
+      // 252 is largest multiple of 6 <= 256 (0..251 -> unbiased mod 6)
+      while (result.length < n) {
+        crypto.getRandomValues(buf);
+        for (let i = 0; i < buf.length && result.length < n; i++) {
+          if (buf[i] < 252) {
+            result.push((buf[i] % 6) + 1);
+          }
+        }
+      }
+      return result;
+    }
+
+    for (let i = 0; i < n; i++) {
+      result.push(Math.floor(Math.random() * 6) + 1);
+    }
+    return result;
+  }
+
   return {
     TARGET_OPTIONS,
+    rollDice,
     evaluateSelection,
     hasAnyScoringMove,
     findBestSelection,

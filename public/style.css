@@ -478,7 +478,7 @@ input[type="text"]:focus {
   justify-content: center;
 }
 
-/* Cup & Animations */
+/* Cup & Physics-Driven Animations */
 .cup-wrapper {
   position: absolute;
   inset: 0;
@@ -489,13 +489,13 @@ input[type="text"]:focus {
   z-index: 5;
   cursor: pointer;
   touch-action: none;
-  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.44s ease, transform 0.52s cubic-bezier(0.22, 0.85, 0.3, 1);
 }
 
 .cup-wrapper.hidden-cup {
   opacity: 0;
   pointer-events: none;
-  transform: translate(75px, -95px) rotate(26deg) scale(0.85);
+  transform: translate(92px, -118px) rotate(32deg) scale(0.84);
 }
 
 .cup-shadow {
@@ -503,63 +503,57 @@ input[type="text"]:focus {
   width: 118px;
   height: 26px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.48);
   filter: blur(6px);
   transform: translateY(58px);
-  transition: transform 0.12s, opacity 0.15s;
+  transition: transform 0.16s ease, opacity 0.2s ease;
 }
 
 .dice-cup-svg {
   width: 132px;
   height: 145px;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.55));
   transform-origin: 50% 65%;
-  transition: transform 0.1s ease-out;
+  will-change: transform;
 }
 
 .cup-prompt {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 13px;
-  color: rgba(244, 234, 213, 0.85);
-  background: rgba(0, 0, 0, 0.35);
-  padding: 4px 12px;
+  color: rgba(244, 234, 213, 0.88);
+  background: rgba(0, 0, 0, 0.38);
+  padding: 5px 14px;
   border-radius: 999px;
+  transition: opacity 0.2s;
 }
 
 .cup-wrapper.idle-pulse .dice-cup-svg {
-  animation: cupBreathe 2.2s ease-in-out infinite;
+  animation: cupBreathe 2.6s ease-in-out infinite;
 }
 
 @keyframes cupBreathe {
   0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-5px) scale(1.02); }
+  50% { transform: translateY(-6px) scale(1.02); }
 }
 
-.cup-wrapper.shaking .dice-cup-svg {
-  animation: cupShake 0.16s linear infinite;
-}
-
-@keyframes cupShake {
-  0%   { transform: translate(0, -14px) rotate(0deg); }
-  25%  { transform: translate(-12px, -22px) rotate(-13deg); }
-  50%  { transform: translate(11px, -16px) rotate(12deg); }
-  75%  { transform: translate(-8px, -24px) rotate(-9deg); }
-  100% { transform: translate(0, -14px) rotate(0deg); }
-}
-
-.cup-wrapper.shaking .cup-shadow {
-  transform: translateY(64px) scale(0.82);
-  opacity: 0.35;
+.cup-wrapper.physics-active .dice-cup-svg {
+  animation: none;
 }
 
 .cup-wrapper.slamming .dice-cup-svg {
-  animation: cupSlam 0.14s cubic-bezier(0.3, 0.9, 0.4, 1) forwards;
+  animation: cupSlam 0.26s cubic-bezier(0.28, 0.92, 0.38, 1) forwards;
 }
 
 @keyframes cupSlam {
-  0%   { transform: translateY(-24px) scale(1.04); }
-  70%  { transform: translateY(5px) scale(1.06, 0.93); }
-  100% { transform: translateY(0) scale(1); }
+  0%   { transform: translateY(-34px) scale(1.04) rotate(-4deg); }
+  58%  { transform: translateY(6px) scale(1.07, 0.92) rotate(1deg); }
+  82%  { transform: translateY(-2px) scale(0.99, 1.02) rotate(0deg); }
+  100% { transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+.cup-wrapper.slamming .cup-shadow {
+  transform: translateY(60px) scale(1.08);
+  opacity: 0.65;
 }
 
 /* Rolled Dice Area */
@@ -595,13 +589,20 @@ input[type="text"]:focus {
 }
 
 .die.reveal-anim {
-  animation: dieScatter 0.28s cubic-bezier(0.18, 0.9, 0.32, 1.15) backwards;
+  animation: dieScatter 0.48s cubic-bezier(0.18, 0.88, 0.3, 1.08) backwards;
 }
 
 @keyframes dieScatter {
   0% {
     opacity: 0;
-    transform: scale(0.35) rotate(-40deg) translateY(-18px);
+    transform: scale(0.42) rotate(-52deg) translateY(-26px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.06) rotate(calc(var(--rot, 0deg) * 1.4)) translateY(4px);
+  }
+  80% {
+    transform: scale(0.97) rotate(var(--rot, 0deg)) translateY(-3px);
   }
   100% {
     opacity: 1;

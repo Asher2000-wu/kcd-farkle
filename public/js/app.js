@@ -49,6 +49,8 @@
 
     statusBanner: $('status-banner'),
     cupWrapper: $('cup-wrapper'),
+    cupSvg: document.querySelector('.dice-cup-svg'),
+    cupShadow: document.querySelector('.cup-shadow'),
     cupPrompt: $('cup-prompt'),
     rolledDiceArea: $('rolled-dice-area'),
     selectionBar: $('selection-bar'),
@@ -93,11 +95,110 @@
   let holdTimer = null;
   let holdStartTime = 0;
   let isHolding = false;
-  let remoteShakeTimer = null;
+  let lastPointer = null;
+  let lastRattleSoundTime = 0;
+  let lastRemoteSendTime = 0;
+  let remoteSettleTimer = null;
   let diceRotations = [];
   let pendingReveal = false;
   let aiTimers = [];
   let toastTimer = null;
+
+  // ==================== SPRING-DAMPER CUP PHYSICS ====================
+  const cupPhys = {
+    x: 0, y: 0, rot: 0,
+    vx: 0, vy: 0, vrot: 0,
+    liftY: 0,
+    targetLiftY: 0,
+    running: false,
+  };
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function startCupPhysicsLoop() {
+    if (cupPhys.running) return;
+    cupPhys.running = true;
+    const step = () => {
+      if (!cupPhys.running) return;
+      const stiffness = 0.2;
+      const damping = 0.76;
+
+      cupPhys.vx = (cupPhys.vx - cupPhys.x * stiffness) * damping;
+      cupPhys.vy = (cupPhys.vy - cupPhys.y * stiffness) * damping;
+      cupPhys.vrot = (cupPhys.vrot - cupPhys.rot * stiffness) * damping;
+
+      cupPhys.x = clamp(cupPhys.x + cupPhys.vx, -46, 46);
+      cupPhys.y = clamp(cupPhys.y + cupPhys.vy, -38, 28);
+      cupPhys.rot = clamp(cupPhys.rot + cupPhys.vrot, -34, 34);
+      cupPhys.liftY += (cupPhys.targetLiftY - cupPhys.liftY) * 0.22;
+
+      if (els.cupSvg) {
+        els.cupSvg.style.transform =
+          `translate3d(${cupPhys.x.toFixed(1)}px, ${(cupPhys.y + cupPhys.liftY).toFixed(1)}px, 0) rotate(${cupPhys.rot.toFixed(1)}deg)`;
+      }
+      if (els.cupShadow) {
+        const liftFactor = clamp(1 + (cupPhys.y + cupPhys.liftY) / 140, 0.72, 1.08);
+        els.cupShadow.style.transform =
+          `translate3d(${(cupPhys.x * 0.65).toFixed(1)}px, 60px, 0) scale(${liftFactor.toFixed(2)})`;
+        els.cupShadow.style.opacity = clamp(0.5 * liftFactor, 0.24, 0.58).toFixed(2);
+      }
+
+      const settled =
+        Math.abs(cupPhys.x) < 0.2 &&
+        Math.abs(cupPhys.y) < 0.2 &&
+        Math.abs(cupPhys.rot) < 0.2 &&
+        Math.abs(cupPhys.vx) < 0.15 &&
+        Math.abs(cupPhys.vy) < 0.15 &&
+        Math.abs(cupPhys.liftY - cupPhys.targetLiftY) < 0.2;
+
+      if (settled && cupPhys.targetLiftY === 0 && !isHolding && !ShakeController.isShaking) {
+        cupPhys.running = false;
+        if (els.cupSvg) els.cupSvg.style.transform = '';
+        if (els.cupShadow) {
+          els.cupShadow.style.transform = '';
+          els.cupShadow.style.opacity = '';
+        }
+        return;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function stopCupPhysics() {
+    cupPhys.running = false;
+    cupPhys.x = cupPhys.y = cupPhys.rot = 0;
+    cupPhys.vx = cupPhys.vy = cupPhys.vrot = 0;
+    cupPhys.liftY = cupPhys.targetLiftY = 0;
+    if (els.cupSvg) els.cupSvg.style.transform = '';
+    if (els.cupShadow) {
+      els.cupShadow.style.transform = '';
+      els.cupShadow.style.opacity = '';
+    }
+    els.cupWrapper.classList.remove('physics-active');
+  }
+
+  function applyCupMotion(ax, ay, intensity, playAudio = true) {
+    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'slamming');
+    els.cupWrapper.classList.add('physics-active');
+    cupPhys.targetLiftY = -16 - intensity * 10;
+
+    cupPhys.vx += clamp(ax * 2.1, -30, 30);
+    cupPhys.vy += clamp(-ay * 1.5, -24, 24);
+    cupPhys.vrot += clamp(ax * 1.75, -24, 24);
+    startCupPhysicsLoop();
+
+    if (playAudio) {
+      const now = Date.now();
+      const minGap = Math.round(145 - intensity * 85); // 60ms when hard, 145ms when gentle
+      if (now - lastRattleSoundTime >= minGap) {
+        lastRattleSoundTime = now;
+        SoundFX.playMotionClick(intensity);
+      }
+    }
+  }
 
   // ==================== HELPERS ====================
   function showView(name) {
@@ -139,33 +240,39 @@
     return false;
   }
 
-  // ==================== CUP ANIMATIONS ====================
+  // ==================== CUP ANIMATIONS (KCD PACING) ====================
   function showCupIdle(promptText) {
-    els.cupWrapper.classList.remove('hidden-cup', 'shaking', 'slamming');
+    stopCupPhysics();
+    els.cupWrapper.classList.remove('hidden-cup', 'slamming');
     els.cupWrapper.classList.add('idle-pulse');
-    els.cupPrompt.textContent = promptText || '摇晃手机 或 按住摇骰';
+    els.cupPrompt.textContent = promptText || '摇晃手机 或 按住晃动骰盅';
   }
 
-  function pulseCupShake(intensity = 0.75) {
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'slamming');
-    els.cupWrapper.classList.add('shaking');
-    els.cupPrompt.textContent = '摇骰中...';
-    SoundFX.playRattle(intensity);
+  function pulseRemoteCupMotion(ax, ay, intensity = 0.65) {
+    els.rolledDiceArea.innerHTML = '';
+    els.cupPrompt.textContent = '对手摇骰中...';
+    const useAx = ax || (Math.random() > 0.5 ? 1 : -1) * (6 + intensity * 10);
+    const useAy = ay || (Math.random() * 8 - 4);
+    applyCupMotion(useAx, useAy, intensity, true);
 
-    if (remoteShakeTimer) clearTimeout(remoteShakeTimer);
-    remoteShakeTimer = setTimeout(() => {
-      if (!isHolding && !isRollingAnim) {
-        els.cupWrapper.classList.remove('shaking');
-      }
-    }, 240);
+    if (remoteSettleTimer) clearTimeout(remoteSettleTimer);
+    remoteSettleTimer = setTimeout(() => {
+      cupPhys.targetLiftY = 0;
+    }, 320);
   }
 
   function playSlamAndOpen(diceCount, onOpened) {
     isRollingAnim = true;
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'shaking');
+    stopCupPhysics();
+    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse');
     els.cupWrapper.classList.add('slamming');
-    els.cupPrompt.textContent = '开盅！';
+    els.cupPrompt.textContent = '落盅...';
     SoundFX.playCupSlam();
+
+    // Weighty slam (260ms) + dramatic anticipation settle beat (260ms) -> smooth lift & scatter
+    setTimeout(() => {
+      els.cupPrompt.textContent = '开盅！';
+    }, 280);
 
     setTimeout(() => {
       els.cupWrapper.classList.remove('slamming');
@@ -174,7 +281,7 @@
       pendingReveal = true;
       isRollingAnim = false;
       if (typeof onOpened === 'function') onOpened();
-    }, 150);
+    }, 520);
   }
 
   function runQuickShakeAndCommit() {
@@ -182,28 +289,28 @@
     SoundFX.unlock();
     isRollingAnim = true;
     els.rolledDiceArea.innerHTML = '';
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'slamming');
-    els.cupWrapper.classList.add('shaking');
     els.cupPrompt.textContent = '摇骰中...';
 
-    // 3 quick rattles (~330ms total)
-    SoundFX.playRattle(0.85);
-    sendShakePulse(0.85);
-    setTimeout(() => {
-      SoundFX.playRattle(0.95);
-      sendShakePulse(0.95);
-    }, 130);
-    setTimeout(() => {
-      SoundFX.playRattle(0.75);
-      sendShakePulse(0.75);
-    }, 250);
+    // Organic unhurried 4-beat shake (~680ms) before slamming
+    const beats = [
+      { t: 0,   ax: -12, ay: 6,  int: 0.72 },
+      { t: 170, ax: 14,  ay: -5, int: 0.88 },
+      { t: 340, ax: -11, ay: 7,  int: 0.82 },
+      { t: 510, ax: 9,   ay: -4, int: 0.65 },
+    ];
+    beats.forEach((b) => {
+      setTimeout(() => {
+        applyCupMotion(b.ax, b.ay, b.int, true);
+        sendShakePulse(b.ax, b.ay, b.int);
+      }, b.t);
+    });
 
     setTimeout(() => {
       commitRollAction();
-    }, 340);
+    }, 690);
   }
 
-  // ==================== HOLD-TO-SHAKE INTERACTION ====================
+  // ==================== HOLD / DRAG-TO-SHAKE INTERACTION ====================
   function startHoldShake(e) {
     if (!canLocalPlayerRoll()) return;
     if (e && e.cancelable) e.preventDefault();
@@ -214,43 +321,61 @@
 
     isHolding = true;
     holdStartTime = Date.now();
+    lastPointer = e ? { x: e.clientX, y: e.clientY } : null;
     els.rolledDiceArea.innerHTML = '';
-    els.cupWrapper.classList.remove('hidden-cup', 'idle-pulse', 'slamming');
-    els.cupWrapper.classList.add('shaking');
-    els.cupPrompt.textContent = '松手开盅！';
-    SoundFX.playRattle(0.85);
-    sendShakePulse(0.85);
+    els.cupPrompt.textContent = '晃动或松手开盅';
+
+    applyCupMotion(-9, 5, 0.65, true);
+    sendShakePulse(-9, 5, 0.65);
 
     if (holdTimer) clearInterval(holdTimer);
+    let side = 1;
     holdTimer = setInterval(() => {
       if (!isHolding) return;
-      SoundFX.playRattle(0.8 + Math.random() * 0.2);
-      sendShakePulse(0.85);
-      if (navigator.vibrate) navigator.vibrate(15);
-    }, 145);
+      // Gentle natural sway while held without dragging
+      side = -side;
+      const ax = side * (7 + Math.random() * 5);
+      const ay = Math.random() * 6 - 3;
+      const intensity = 0.55 + Math.random() * 0.25;
+      applyCupMotion(ax, ay, intensity, true);
+      sendShakePulse(ax, ay, intensity);
+      if (navigator.vibrate) navigator.vibrate(12);
+    }, 185);
+  }
+
+  function moveHoldShake(e) {
+    if (!isHolding || !lastPointer) return;
+    const dx = e.clientX - lastPointer.x;
+    const dy = e.clientY - lastPointer.y;
+    lastPointer = { x: e.clientX, y: e.clientY };
+
+    const speed = Math.sqrt(dx * dx + dy * dy);
+    if (speed < 2.5) return;
+
+    const intensity = clamp(speed / 26, 0.25, 1.0);
+    const ax = clamp(dx * 0.85, -22, 22);
+    const ay = clamp(-dy * 0.75, -18, 18);
+    applyCupMotion(ax, ay, intensity, true);
+    sendShakePulseThrottled(ax, ay, intensity);
   }
 
   function endHoldShake() {
     if (!isHolding) return;
     isHolding = false;
+    lastPointer = null;
     if (holdTimer) {
       clearInterval(holdTimer);
       holdTimer = null;
     }
 
     const heldMs = Date.now() - holdStartTime;
-    if (heldMs < 240) {
-      // Quick tap -> do brief rattle before slam so animation still feels crisp
+    if (heldMs < 280) {
+      // Quick tap -> run smooth natural 3-beat shake before slamming
       isRollingAnim = true;
-      setTimeout(() => {
-        SoundFX.playRattle(0.9);
-        sendShakePulse(0.9);
-      }, 90);
-      setTimeout(() => {
-        commitRollAction();
-      }, 240);
+      setTimeout(() => { applyCupMotion(12, -5, 0.8, true); sendShakePulse(12, -5, 0.8); }, 130);
+      setTimeout(() => { applyCupMotion(-10, 5, 0.72, true); sendShakePulse(-10, 5, 0.72); }, 290);
+      setTimeout(() => { commitRollAction(); }, 460);
     } else {
-      // Held long enough -> slam & open immediately
       commitRollAction();
     }
   }
@@ -266,8 +391,7 @@
     }
 
     if (msg.type === 'shake_pulse') {
-      els.rolledDiceArea.innerHTML = '';
-      pulseCupShake(msg.intensity || 0.75);
+      pulseRemoteCupMotion(msg.ax, msg.ay, msg.intensity || 0.65);
       return;
     }
 
@@ -277,9 +401,9 @@
       playSlamAndOpen(count, () => {
         renderGame();
         if (msg.farkle) {
-          setTimeout(() => SoundFX.playFarkle(), 220);
+          setTimeout(() => SoundFX.playFarkle(), 520);
         } else if (msg.hotDice) {
-          setTimeout(() => SoundFX.playHotDice(), 160);
+          setTimeout(() => SoundFX.playHotDice(), 340);
         }
       });
       return;
@@ -363,10 +487,17 @@
     }
   }
 
-  function sendShakePulse(intensity) {
+  function sendShakePulse(ax, ay, intensity) {
     if (mode === 'online') {
-      sendWS({ type: 'shake_pulse', intensity });
+      sendWS({ type: 'shake_pulse', ax, ay, intensity });
     }
+  }
+
+  function sendShakePulseThrottled(ax, ay, intensity) {
+    const now = Date.now();
+    if (now - lastRemoteSendTime < 75) return;
+    lastRemoteSendTime = now;
+    sendShakePulse(ax, ay, intensity);
   }
 
   function commitRollAction() {
@@ -461,7 +592,7 @@
       hot = lock.hotDice;
     }
 
-    const rolled = Array.from({ length: g.remainingCount }, () => Math.floor(Math.random() * 6) + 1);
+    const rolled = FarkleRules.rollDice(g.remainingCount);
     g.rolledDice = rolled;
     g.selectedIndices = [];
     g.hotDice = hot;
@@ -479,10 +610,10 @@
       };
       playSlamAndOpen(rolled.length, () => {
         renderGame();
-        setAiTimeout(() => SoundFX.playFarkle(), 200);
+        setAiTimeout(() => SoundFX.playFarkle(), 520);
         setAiTimeout(() => {
           localNextTurn(`${roomState.players[g.currentTurn === 0 ? 1 : 0].name} 的回合`);
-        }, 1700);
+        }, 2400);
       });
     } else {
       g.phase = 'selecting';
@@ -491,7 +622,7 @@
         : { type: 'roll', by: g.currentTurn, message: `${roomState.players[g.currentTurn].name} 掷出了 ${rolled.length} 颗骰子` };
       playSlamAndOpen(rolled.length, () => {
         renderGame();
-        if (hot) setAiTimeout(() => SoundFX.playHotDice(), 150);
+        if (hot) setAiTimeout(() => SoundFX.playHotDice(), 340);
         if (g.currentTurn === 1) {
           runAiDecision();
         }
@@ -545,10 +676,11 @@
     setAiTimeout(() => {
       if (!roomState || roomState.game.currentTurn !== 1 || roomState.game.phase === 'gameover') return;
       els.rolledDiceArea.innerHTML = '';
-      pulseCupShake(0.8);
-      setAiTimeout(() => pulseCupShake(0.9), 150);
-      setAiTimeout(() => localRoll(), 340);
-    }, 550);
+      pulseRemoteCupMotion(-11, 5, 0.72);
+      setAiTimeout(() => pulseRemoteCupMotion(13, -5, 0.85), 190);
+      setAiTimeout(() => pulseRemoteCupMotion(-9, 4, 0.75), 390);
+      setAiTimeout(() => localRoll(), 640);
+    }, 780);
   }
 
   function runAiDecision() {
@@ -567,7 +699,7 @@
       const aiTotal = roomState.players[1].score + projectedTurn;
       const diceLeft = g.rolledDice.length - g.selectedIndices.length;
 
-      // Decide: bank if winning, or if diceLeft <= 2 and turnScore >= 350, or turnScore >= 750
+      // Decide: bank if winning, or if diceLeft <= 2 and turnScore >= 300, or turnScore >= 750
       const shouldHotRoll = diceLeft === 0;
       const shouldBank =
         !shouldHotRoll &&
@@ -583,8 +715,8 @@
         } else {
           runAiTurnRoll();
         }
-      }, 750);
-    }, 650);
+      }, 1050);
+    }, 950);
   }
 
   // ==================== RENDERING ====================
@@ -597,7 +729,7 @@
     if (!isInteractive) die.classList.add('readonly');
     if (shouldAnimate) {
       die.classList.add('reveal-anim');
-      die.style.animationDelay = `${idx * 32}ms`;
+      die.style.animationDelay = `${idx * 62}ms`;
     }
     die.style.setProperty('--rot', diceRotations[idx] || '0deg');
 
@@ -844,15 +976,25 @@
   }
 
   ShakeController.canShake = () => canLocalPlayerRoll();
-  ShakeController.onShakePulse = (intensity) => {
+  ShakeController.onShakeStart = () => {
     SoundFX.unlock();
     els.rolledDiceArea.innerHTML = '';
-    pulseCupShake(intensity);
-    sendShakePulse(intensity);
+    els.cupPrompt.textContent = '继续摇晃，停手即开盅';
+  };
+  ShakeController.onShakeMotion = ({ ax, ay, intensity }) => {
+    SoundFX.unlock();
+    applyCupMotion(ax, ay, intensity, true);
+    sendShakePulseThrottled(ax, ay, intensity);
   };
   ShakeController.onShakeCommit = () => {
     if (!canLocalPlayerRoll()) return;
     commitRollAction();
+  };
+  ShakeController.onShakeCancel = () => {
+    cupPhys.targetLiftY = 0;
+    if (roomState && roomState.game.phase === 'ready') {
+      els.cupPrompt.textContent = '摇晃手机 或 按住晃动骰盅';
+    }
   };
 
   if (ShakeController.permissionState === 'granted') {
@@ -934,10 +1076,11 @@
   els.btnCancelRoom.addEventListener('click', exitToLobby);
   els.btnExitGame.addEventListener('click', exitToLobby);
 
-  // Hold-to-shake on both Cup and Roll button
+  // Hold / drag-to-shake on both Cup and Roll button
   [els.cupWrapper, els.btnRoll].forEach((target) => {
     target.addEventListener('pointerdown', startHoldShake);
   });
+  window.addEventListener('pointermove', moveHoldShake);
   window.addEventListener('pointerup', endHoldShake);
   window.addEventListener('pointercancel', endHoldShake);
 

@@ -56,11 +56,7 @@ function generateRoomCode() {
 }
 
 function rollDice(count) {
-  const res = [];
-  for (let i = 0; i < count; i++) {
-    res.push(Math.floor(Math.random() * 6) + 1);
-  }
-  return res;
+  return Farkle.rollDice(count);
 }
 
 function createInitialGameState(targetScore) {
@@ -251,7 +247,9 @@ wss.on('connection', (ws) => {
       if (!isMyTurn || (g.phase !== 'ready' && g.phase !== 'selecting')) return;
       broadcast(room, {
         type: 'shake_pulse',
-        intensity: Math.min(1, Math.max(0.2, Number(msg.intensity) || 0.7)),
+        ax: Math.max(-25, Math.min(25, Number(msg.ax) || 0)),
+        ay: Math.max(-25, Math.min(25, Number(msg.ay) || 0)),
+        intensity: Math.min(1, Math.max(0.15, Number(msg.intensity) || 0.6)),
         by: ws.playerIndex,
       }, ws);
       return;
@@ -312,7 +310,7 @@ wss.on('connection', (ws) => {
             message: `轮到 ${room.players[g.currentTurn === 0 ? 1 : 0].name} 掷骰`,
           });
           broadcastState(room);
-        }, 1850);
+        }, 2500);
       } else {
         g.phase = 'selecting';
         g.lastEvent = triggeredHotDice

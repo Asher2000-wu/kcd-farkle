@@ -1,4 +1,4 @@
-// Mobile DeviceMotion shake detector with iOS 13+ permission handling
+// Continuous real-time DeviceMotion shake tracker (duration & force coupled)
 (function (root) {
   'use strict';
 
@@ -15,14 +15,20 @@
           : 'granted';
 
       this.gravity = { x: 0, y: 0, z: 0 };
-      this.lastPulseTime = 0;
-      this.shakeCount = 0;
-      this.commitTimer = null;
-      this.cooldownUntil = 0;
+      this.gravityInitialized = false;
 
-      this.onShakePulse = null;
-      this.onShakeCommit = null;
+      this.isShaking = false;
+      this.shakeStartTime = 0;
+      this.lastActiveTime = 0;
+      this.lastVibrateTime = 0;
+      this.cooldownUntil = 0;
+      this.settleCheckTimer = null;
+
       this.canShake = () => false;
+      this.onShakeStart = null;
+      this.onShakeMotion = null;   // ({ ax, ay, az, mag, intensity })
+      this.onShakeCommit = null;   // called when user stops shaking after valid shake
+      this.onShakeCancel = null;   // called if accidental tiny bump
 
       this._handleMotion = this._handleMotion.bind(this);
     }
@@ -58,28 +64,44 @@
       if (!this.enabled) return;
       window.removeEventListener('devicemotion', this._handleMotion);
       this.enabled = false;
-      if (this.commitTimer) {
-        clearTimeout(this.commitTimer);
-        this.commitTimer = null;
+      this._resetState();
+    }
+
+    _resetState() {
+      this.isShaking = false;
+      if (this.settleCheckTimer) {
+        clearInterval(this.settleCheckTimer);
+        this.settleCheckTimer = null;
       }
     }
 
     _handleMotion(e) {
       const now = Date.now();
       if (now < this.cooldownUntil) return;
-      if (!this.canShake()) return;
+      if (!this.canShake()) {
+        if (this.isShaking) {
+          this._resetState();
+        }
+        return;
+      }
 
       let ax = 0, ay = 0, az = 0;
-      if (e.acceleration && e.acceleration.x !== null) {
+      if (e.acceleration && e.acceleration.x !== null && e.acceleration.y !== null) {
         ax = e.acceleration.x || 0;
         ay = e.acceleration.y || 0;
         az = e.acceleration.z || 0;
       } else if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x !== null) {
-        // High-pass filter to remove gravity
-        const alpha = 0.8;
         const gx = e.accelerationIncludingGravity.x || 0;
         const gy = e.accelerationIncludingGravity.y || 0;
         const gz = e.accelerationIncludingGravity.z || 0;
+        if (!this.gravityInitialized) {
+          this.gravity.x = gx;
+          this.gravity.y = gy;
+          this.gravity.z = gz;
+          this.gravityInitialized = true;
+          return;
+        }
+        const alpha = 0.82;
         this.gravity.x = alpha * this.gravity.x + (1 - alpha) * gx;
         this.gravity.y = alpha * this.gravity.y + (1 - alpha) * gy;
         this.gravity.z = alpha * this.gravity.z + (1 - alpha) * gz;
@@ -90,46 +112,70 @@
         return;
       }
 
-      const magnitude = Math.sqrt(ax * ax + ay * ay + az * az);
-      const THRESHOLD = 12.5;
+      const mag = Math.sqrt(ax * ax + ay * ay + az * az);
+      const START_THRESHOLD = 7.8;
+      const KEEP_THRESHOLD = 3.8;
 
-      if (magnitude >= THRESHOLD) {
-        if (now - this.lastPulseTime >= 95) {
-          this.lastPulseTime = now;
-          this.shakeCount++;
-
-          const intensity = Math.min(1, (magnitude - THRESHOLD) / 18 + 0.45);
-          if (navigator.vibrate) {
-            navigator.vibrate(22);
+      if (!this.isShaking) {
+        if (mag >= START_THRESHOLD) {
+          this.isShaking = true;
+          this.shakeStartTime = now;
+          this.lastActiveTime = now;
+          if (typeof this.onShakeStart === 'function') {
+            this.onShakeStart();
           }
-          if (typeof this.onShakePulse === 'function') {
-            this.onShakePulse(intensity);
-          }
-
-          if (this.commitTimer) clearTimeout(this.commitTimer);
-
-          // Commit quickly once user has shaken ~3 pulses or pauses for 300ms
-          if (this.shakeCount >= 4) {
-            this._commit();
-          } else {
-            this.commitTimer = setTimeout(() => {
-              if (this.shakeCount >= 1) this._commit();
-            }, 300);
-          }
+          this._startSettleWatcher();
+        } else {
+          return;
         }
+      }
+
+      // Actively shaking: stream real acceleration continuously
+      const intensity = Math.min(1, Math.max(0.08, (mag - 2.5) / 20));
+      if (mag >= KEEP_THRESHOLD) {
+        this.lastActiveTime = now;
+      }
+
+      if (mag >= 11 && now - this.lastVibrateTime >= 85) {
+        this.lastVibrateTime = now;
+        if (navigator.vibrate) {
+          navigator.vibrate(Math.round(12 + intensity * 18));
+        }
+      }
+
+      if (typeof this.onShakeMotion === 'function') {
+        this.onShakeMotion({ ax, ay, az, mag, intensity });
       }
     }
 
-    _commit() {
-      if (this.commitTimer) {
-        clearTimeout(this.commitTimer);
-        this.commitTimer = null;
-      }
-      this.shakeCount = 0;
-      this.cooldownUntil = Date.now() + 1100;
-      if (typeof this.onShakeCommit === 'function') {
-        this.onShakeCommit();
-      }
+    _startSettleWatcher() {
+      if (this.settleCheckTimer) clearInterval(this.settleCheckTimer);
+      this.settleCheckTimer = setInterval(() => {
+        if (!this.isShaking) {
+          clearInterval(this.settleCheckTimer);
+          this.settleCheckTimer = null;
+          return;
+        }
+        const now = Date.now();
+        const idleMs = now - this.lastActiveTime;
+        const durationMs = this.lastActiveTime - this.shakeStartTime;
+
+        // Wait until user genuinely stops shaking (~460ms of stillness)
+        if (idleMs >= 460) {
+          this._resetState();
+          if (durationMs >= 220) {
+            this.cooldownUntil = now + 1500;
+            if (typeof this.onShakeCommit === 'function') {
+              this.onShakeCommit();
+            }
+          } else {
+            // Too brief (accidental bump) -> settle without rolling
+            if (typeof this.onShakeCancel === 'function') {
+              this.onShakeCancel();
+            }
+          }
+        }
+      }, 60);
     }
   }
 

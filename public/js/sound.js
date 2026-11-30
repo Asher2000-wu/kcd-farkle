@@ -85,14 +85,29 @@
       osc.stop(t + 0.035);
     }
 
-    // Rattling dice inside leather cup
+    // Rattling dice inside leather cup (intensity 0.1..1.0)
     playRattle(intensity = 0.8) {
       if (this.muted) return;
-      const clicks = intensity > 0.65 ? 4 : 3;
+      const clamped = Math.min(1, Math.max(0.1, intensity));
+      const clicks = clamped > 0.72 ? 4 : clamped > 0.38 ? 3 : 2;
       for (let i = 0; i < clicks; i++) {
-        const delay = i * (0.022 + Math.random() * 0.025);
-        const vol = (0.16 + Math.random() * 0.14) * intensity;
-        this.playDieClick(delay, vol, 0.88 + Math.random() * 0.3);
+        const delay = i * (0.02 + Math.random() * 0.028);
+        const vol = (0.1 + Math.random() * 0.18) * clamped;
+        this.playDieClick(delay, vol, 0.82 + clamped * 0.25 + Math.random() * 0.22);
+      }
+    }
+
+    // Single physics-driven bone click for continuous hand motion
+    playMotionClick(intensity = 0.5) {
+      if (this.muted) return;
+      const clamped = Math.min(1, Math.max(0.1, intensity));
+      const count = clamped > 0.7 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        this.playDieClick(
+          i * (0.018 + Math.random() * 0.02),
+          (0.09 + clamped * 0.24) * (0.8 + Math.random() * 0.35),
+          0.84 + clamped * 0.3 + Math.random() * 0.2
+        );
       }
     }
 
@@ -106,51 +121,56 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(135, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+      osc.frequency.setValueAtTime(140, t);
+      osc.frequency.exponentialRampToValueAtTime(38, t + 0.16);
 
-      gain.gain.setValueAtTime(0.45, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      gain.gain.setValueAtTime(0.52, t);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(t);
-      osc.stop(t + 0.14);
+      osc.stop(t + 0.2);
 
-      // Dice settling inside
-      this.playDieClick(0.02, 0.22, 0.95);
-      this.playDieClick(0.055, 0.14, 1.1);
+      // Dice settling inside the cup
+      this.playDieClick(0.035, 0.24, 0.92);
+      this.playDieClick(0.09, 0.16, 1.08);
+      this.playDieClick(0.145, 0.09, 1.15);
     }
 
-    // Cup lifted open + dice scatter clacks
+    // Cup lifted open + dice scatter & bounce clacks
     playCupOpen(diceCount = 6) {
       if (this.muted) return;
       const ctx = this.ensureContext();
       if (!ctx || !this.noiseBuffer) return;
 
       const t = ctx.currentTime;
-      // Soft lift whoosh
+      // Smooth lift air/leather whoosh
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(550, t);
-      filter.frequency.exponentialRampToValueAtTime(1400, t + 0.12);
+      filter.frequency.setValueAtTime(480, t);
+      filter.frequency.exponentialRampToValueAtTime(1500, t + 0.22);
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.08, t + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      gain.gain.linearRampToValueAtTime(0.09, t + 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
       src.start(t);
-      src.stop(t + 0.15);
+      src.stop(t + 0.25);
 
+      // Staggered bone-on-wood tumble & bounce clicks
       const n = Math.min(6, Math.max(1, diceCount));
       for (let i = 0; i < n; i++) {
-        this.playDieClick(0.04 + i * 0.032 + Math.random() * 0.015, 0.2, 0.95 + Math.random() * 0.25);
+        const baseDelay = 0.08 + i * 0.055 + Math.random() * 0.025;
+        this.playDieClick(baseDelay, 0.22, 0.92 + Math.random() * 0.25);
+        // Secondary softer bounce
+        this.playDieClick(baseDelay + 0.085, 0.1, 1.05 + Math.random() * 0.2);
       }
     }
 
