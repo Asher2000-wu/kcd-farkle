@@ -345,6 +345,18 @@
         return;
       }
 
+      if (msg.type === 'lock_for_roll') {
+        if (g.phase !== 'selecting') return;
+        const lock = this._lockSelection();
+        if (!lock.ok) return;
+        g.phase = 'ready';
+        g.lastEvent = lock.hotDice
+          ? { type: 'hot_dice', by: playerIndex, message: '热骰！6 颗骰子已入盅，请摇骰！' }
+          : { type: 'lock', by: playerIndex, message: `${this.room.players[playerIndex].name} 收好计分骰，准备摇剩余 ${g.remainingCount} 颗` };
+        this._emitState();
+        return;
+      }
+
       if (msg.type === 'roll') {
         if (g.phase !== 'ready' && g.phase !== 'selecting') return;
         let hot = false;

@@ -270,6 +270,21 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'lock_for_roll') {
+      if (!isMyTurn || g.phase !== 'selecting') return;
+      const lock = lockSelectionIfNeeded(room);
+      if (!lock.ok) {
+        sendError(lock.error);
+        return;
+      }
+      g.phase = 'ready';
+      g.lastEvent = lock.hotDice
+        ? { type: 'hot_dice', by: ws.playerIndex, message: '热骰！6 颗骰子已入盅，请摇骰！' }
+        : { type: 'lock', by: ws.playerIndex, message: `${room.players[ws.playerIndex].name} 收好计分骰，准备摇剩余 ${g.remainingCount} 颗` };
+      broadcastState(room);
+      return;
+    }
+
     if (msg.type === 'roll') {
       if (!isMyTurn) return;
       if (g.phase !== 'ready' && g.phase !== 'selecting') return;

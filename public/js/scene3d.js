@@ -21,7 +21,113 @@
   }
 
   // ==================== PROCEDURAL PBR TEXTURES ====================
-  function createWoodTexture(THREE, baseHex, darkHex, planks = 5) {
+  function createRichOakTableTextures(THREE) {
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 1024;
+    const ctx = c.getContext('2d');
+
+    const bumpC = document.createElement('canvas');
+    bumpC.width = 512;
+    bumpC.height = 512;
+    const bctx = bumpC.getContext('2d');
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 512);
+
+    // Warm rich aged honey-oak base gradient
+    const bg = ctx.createRadialGradient(512, 480, 60, 512, 512, 740);
+    bg.addColorStop(0, '#ab7338');
+    bg.addColorStop(0.55, '#8e5a26');
+    bg.addColorStop(1, '#683e16');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Individual plank tone variation (6 wide medieval oak planks)
+    const plankCount = 6;
+    const plankH = 1024 / plankCount;
+    const plankTints = [
+      'rgba(255, 210, 145, 0.05)',
+      'rgba(45, 20, 5, 0.06)',
+      'rgba(255, 220, 160, 0.03)',
+      'rgba(35, 16, 4, 0.04)',
+      'rgba(255, 205, 140, 0.05)',
+      'rgba(40, 18, 5, 0.07)',
+    ];
+    for (let p = 0; p < plankCount; p++) {
+      ctx.fillStyle = plankTints[p % plankTints.length];
+      ctx.fillRect(0, p * plankH, 1024, plankH);
+    }
+
+    // Fine organic wood grain fibers + matching bump lines
+    for (let y = 0; y < 1024; y += 2) {
+      const wave = Math.sin(y * 0.025) * 14 + Math.cos(y * 0.009) * 22;
+      const isDark = y % 4 === 0;
+      ctx.strokeStyle = isDark ? 'rgba(56, 28, 8, 0.34)' : 'rgba(255, 226, 175, 0.09)';
+      ctx.lineWidth = 1 + Math.random() * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(340, y + wave * 0.5, 680, y - wave * 0.5, 1024, y);
+      ctx.stroke();
+
+      if (y % 4 === 0) {
+        bctx.strokeStyle = isDark ? 'rgba(90,90,90,0.4)' : 'rgba(165,165,165,0.35)';
+        bctx.lineWidth = 1;
+        bctx.beginPath();
+        bctx.moveTo(0, y / 2);
+        bctx.lineTo(512, y / 2);
+        bctx.stroke();
+      }
+    }
+
+    // Natural oak wood knots
+    const knots = [
+      [210, 260, 34, 13],
+      [790, 410, 28, 11],
+      [340, 740, 38, 14],
+      [720, 860, 26, 10],
+    ];
+    knots.forEach(([kx, ky, rx, ry]) => {
+      const g = ctx.createRadialGradient(kx, ky, 2, kx, ky, rx);
+      g.addColorStop(0, 'rgba(42, 19, 5, 0.58)');
+      g.addColorStop(0.55, 'rgba(68, 34, 10, 0.28)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, rx, ry, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Subtle handcrafted plank seams
+    for (let i = 1; i < plankCount; i++) {
+      const py = Math.round(i * plankH);
+      ctx.fillStyle = 'rgba(28, 12, 3, 0.65)';
+      ctx.fillRect(0, py - 1, 1024, 3);
+      ctx.fillStyle = 'rgba(255, 224, 170, 0.1)';
+      ctx.fillRect(0, py + 2, 1024, 1.5);
+
+      bctx.fillStyle = '#2a2a2a';
+      bctx.fillRect(0, Math.round(py / 2), 512, 2);
+    }
+
+    // Subtle aged surface scratches & patina
+    ctx.strokeStyle = 'rgba(255, 225, 175, 0.07)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 40; i++) {
+      const sx = Math.random() * 1024;
+      const sy = Math.random() * 1024;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + (Math.random() * 80 - 40), sy + (Math.random() * 26 - 13));
+      ctx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bumpC);
+    return { map, bumpMap };
+  }
+
+  function createWoodTexture(THREE, baseHex, darkHex, planks = 2) {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 512;
@@ -30,12 +136,11 @@
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 512, 512);
 
-    // Organic wood grain fibers
     for (let y = 0; y < 512; y += 2) {
       const wave = Math.sin(y * 0.045) * 8 + Math.cos(y * 0.015) * 14;
-      ctx.strokeStyle = y % 4 === 0 ? darkHex : 'rgba(255, 210, 150, 0.045)';
-      ctx.globalAlpha = 0.14 + Math.random() * 0.16;
-      ctx.lineWidth = 1 + Math.random() * 1.8;
+      ctx.strokeStyle = y % 4 === 0 ? darkHex : 'rgba(255, 215, 160, 0.06)';
+      ctx.globalAlpha = 0.16 + Math.random() * 0.14;
+      ctx.lineWidth = 1 + Math.random() * 1.6;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.bezierCurveTo(170, y + wave * 0.5, 340, y - wave * 0.5, 512, y);
@@ -43,88 +148,9 @@
     }
     ctx.globalAlpha = 1;
 
-    // Subtle wood knots
-    for (let i = 0; i < 4; i++) {
-      const kx = 60 + Math.random() * 390;
-      const ky = 50 + Math.random() * 410;
-      const g = ctx.createRadialGradient(kx, ky, 2, kx, ky, 24);
-      g.addColorStop(0, 'rgba(18, 9, 4, 0.55)');
-      g.addColorStop(0.5, 'rgba(35, 18, 8, 0.25)');
-      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 28, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Plank seams
-    if (planks > 1) {
-      const step = 512 / planks;
-      for (let i = 1; i < planks; i++) {
-        const py = Math.round(i * step);
-        ctx.fillStyle = 'rgba(12, 6, 2, 0.72)';
-        ctx.fillRect(0, py - 1, 512, 3);
-        ctx.fillStyle = 'rgba(255, 200, 130, 0.06)';
-        ctx.fillRect(0, py + 2, 512, 1);
-      }
-    }
-
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    return tex;
-  }
-
-  function createTrayWoodTexture(THREE) {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
-    const ctx = c.getContext('2d');
-
-    // Warm clear honey-oak wood board (matching reference screenshot)
-    const bg = ctx.createRadialGradient(256, 240, 30, 256, 256, 370);
-    bg.addColorStop(0, '#9c662d');
-    bg.addColorStop(0.65, '#825120');
-    bg.addColorStop(1, '#633b14');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 512, 512);
-
-    // Crisp horizontal oak wood grain
-    for (let y = 0; y < 512; y += 2) {
-      const wave = Math.sin(y * 0.04) * 7 + Math.cos(y * 0.014) * 12;
-      ctx.strokeStyle = y % 4 === 0 ? '#4d2b0c' : 'rgba(255, 224, 168, 0.1)';
-      ctx.globalAlpha = 0.14 + Math.random() * 0.14;
-      ctx.lineWidth = 1 + Math.random() * 1.6;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(170, y + wave * 0.45, 340, y - wave * 0.45, 512, y);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Subtle natural wood knots
-    for (let i = 0; i < 3; i++) {
-      const kx = 80 + Math.random() * 350;
-      const ky = 80 + Math.random() * 350;
-      const g = ctx.createRadialGradient(kx, ky, 2, kx, ky, 18);
-      g.addColorStop(0, 'rgba(55, 28, 8, 0.48)');
-      g.addColorStop(0.6, 'rgba(78, 42, 14, 0.2)');
-      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 22, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Soft inner edge vignette for recessed depth
-    const vig = ctx.createRadialGradient(256, 256, 175, 256, 256, 365);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(32, 16, 5, 0.34)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, 512, 512);
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
@@ -305,13 +331,13 @@
 
       initFaceQuats(this.THREE);
 
-      // Tray interior bounds (vertical portrait aspect)
-      this.TRAY_HALF_W = 2.65;
-      this.TRAY_HALF_H = 3.1;
-      this.TRAY_CENTER_Z = 0.55; // shift tray slightly down to leave room for scoring ledge at top
-      this.DIE_SIZE = 1.02;
+      // Full-bleed mobile dice table bounds (no bulky outer frame!)
+      this.TRAY_HALF_W = 2.85;
+      this.TRAY_HALF_H = 3.0;
+      this.TRAY_CENTER_Z = 0.65;
+      this.DIE_SIZE = 1.12;
       this.DIE_HALF = this.DIE_SIZE / 2;
-      this.LEDGE_Z = -3.45; // wooden scoring ledge above tray
+      this.LEDGE_Z = -3.15; // carved wooden scoring groove at top of table
 
       this.dice = []; // active rolled dice objects
       this.keptMeshes = []; // dice already locked earlier in turn
@@ -346,8 +372,8 @@
 
       this.scene = new THREE.Scene();
 
-      this.camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 60);
-      this.camera.position.set(0, 12.2, 4.1);
+      this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 60);
+      this.camera.position.set(0, 10.8, 2.85);
       this.camera.lookAt(0, 0, -0.05);
 
       this.renderer = new THREE.WebGLRenderer({
@@ -398,80 +424,43 @@
 
     _buildTableAndTray() {
       const THREE = this.THREE;
-      const tableWoodTex = createWoodTexture(THREE, '#a87235', '#6e4319', 6);
-      const railWoodTex = createWoodTexture(THREE, '#6b3f1c', '#3d210b', 2);
-      const trayWoodTex = createTrayWoodTexture(THREE);
+      const { map: oakMap, bumpMap: oakBump } = createRichOakTableTextures(THREE);
+      const grooveWoodTex = createWoodTexture(THREE, '#5e3617', '#351b08', 2);
 
-      // Bright warm honey-oak tabletop (matching reference screenshot)
+      // Entire screen IS the warm textured aged-oak dice table (full-bleed, no cramped box rails)
       const tableMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(24, 28),
-        new THREE.MeshStandardMaterial({ map: tableWoodTex, roughness: 0.72, metalness: 0.03 })
+        new THREE.PlaneGeometry(18, 22),
+        new THREE.MeshStandardMaterial({
+          map: oakMap,
+          bumpMap: oakBump,
+          bumpScale: 0.04,
+          roughness: 0.68,
+          metalness: 0.04,
+        })
       );
       tableMesh.rotation.x = -Math.PI / 2;
-      tableMesh.position.y = -0.02;
+      tableMesh.position.y = 0;
       tableMesh.receiveShadow = true;
       this.scene.add(tableMesh);
 
-      // Recessed wooden tray bottom (clear warm oak board)
-      const innerW = this.TRAY_HALF_W * 2;
-      const innerH = this.TRAY_HALF_H * 2;
-      const matMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(innerW, innerH),
-        new THREE.MeshStandardMaterial({ map: trayWoodTex, roughness: 0.76, metalness: 0.03 })
+      // Sleek carved dark-walnut scoring groove at top of the table (where picked dice rest!)
+      const grooveW = 6.2;
+      const grooveMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(grooveW, 0.08, 1.24),
+        new THREE.MeshStandardMaterial({ map: grooveWoodTex, roughness: 0.72, metalness: 0.05 })
       );
-      matMesh.rotation.x = -Math.PI / 2;
-      matMesh.position.set(0, 0.005, this.TRAY_CENTER_Z);
-      matMesh.receiveShadow = true;
-      this.scene.add(matMesh);
+      grooveMesh.position.set(0, 0.04, this.LEDGE_Z);
+      grooveMesh.receiveShadow = true;
+      this.scene.add(grooveMesh);
 
-      // Thick beveled wooden tray rails (4 sides + corner posts like reference)
-      const railMat = new THREE.MeshStandardMaterial({
-        map: railWoodTex,
-        roughness: 0.66,
-        metalness: 0.04,
-      });
-      const railThick = 0.48;
-      const railHeight = 0.62;
-
-      const makeRail = (w, d, x, z) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, railHeight, d), railMat);
-        m.position.set(x, railHeight / 2, z);
-        m.castShadow = true;
-        m.receiveShadow = true;
-        this.scene.add(m);
-      };
-
-      // Top & Bottom rails
-      makeRail(innerW + railThick * 2, railThick, 0, this.TRAY_CENTER_Z - this.TRAY_HALF_H - railThick / 2);
-      makeRail(innerW + railThick * 2, railThick, 0, this.TRAY_CENTER_Z + this.TRAY_HALF_H + railThick / 2);
-      // Left & Right rails
-      makeRail(railThick, innerH, -this.TRAY_HALF_W - railThick / 2, this.TRAY_CENTER_Z);
-      makeRail(railThick, innerH, this.TRAY_HALF_W + railThick / 2, this.TRAY_CENTER_Z);
-
-      // Corner joints (classic medieval carpentry detail)
-      const postGeo = new THREE.BoxGeometry(0.62, railHeight + 0.08, 0.62);
-      [
-        [-this.TRAY_HALF_W - railThick / 2, this.TRAY_CENTER_Z - this.TRAY_HALF_H - railThick / 2],
-        [this.TRAY_HALF_W + railThick / 2, this.TRAY_CENTER_Z - this.TRAY_HALF_H - railThick / 2],
-        [-this.TRAY_HALF_W - railThick / 2, this.TRAY_CENTER_Z + this.TRAY_HALF_H + railThick / 2],
-        [this.TRAY_HALF_W + railThick / 2, this.TRAY_CENTER_Z + this.TRAY_HALF_H + railThick / 2],
-      ].forEach(([px, pz]) => {
-        const post = new THREE.Mesh(postGeo, railMat);
-        post.position.set(px, (railHeight + 0.08) / 2, pz);
-        post.castShadow = true;
-        post.receiveShadow = true;
-        this.scene.add(post);
-      });
-
-      // Centered Top Wooden Scoring Ledge (wide & clean now that candle is removed)
-      const ledgeMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(innerW + railThick * 2, 0.16, 1.18),
-        new THREE.MeshStandardMaterial({ map: railWoodTex, roughness: 0.7, metalness: 0.04 })
+      // Subtle inlaid tarnished-brass divider bar separating scoring shelf & rolling surface
+      const brassTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(grooveW, 0.05, 0.07),
+        new THREE.MeshStandardMaterial({ color: 0xd4a952, roughness: 0.34, metalness: 0.8 })
       );
-      ledgeMesh.position.set(0, 0.08, this.LEDGE_Z);
-      ledgeMesh.receiveShadow = true;
-      ledgeMesh.castShadow = true;
-      this.scene.add(ledgeMesh);
+      brassTrim.position.set(0, 0.055, this.LEDGE_Z + 0.64);
+      brassTrim.castShadow = true;
+      this.scene.add(brassTrim);
     }
 
     _buildLeatherCup() {
@@ -641,7 +630,7 @@
         const pos = this._getLedgeSlotPosition(idx);
         mesh.position.set(pos.x, pos.y, pos.z);
         mesh.quaternion.copy(FACE_UP_QUATS[val]);
-        mesh.scale.setScalar(0.84);
+        mesh.scale.setScalar(0.8);
         this.scene.add(mesh);
         this.keptMeshes.push(mesh);
       });
@@ -775,12 +764,12 @@
     }
 
     _getLedgeSlotPosition(slotIdx) {
-      // 6 centered slots along the wooden scoring ledge at the top of the tray
+      // 6 centered slots along the carved wooden scoring groove
       const spacing = 0.96;
       const startX = -2.4;
       return {
         x: startX + slotIdx * spacing,
-        y: 0.16 + (this.DIE_HALF * 0.84),
+        y: 0.08 + (this.DIE_HALF * 0.8),
         z: this.LEDGE_Z,
       };
     }
@@ -814,7 +803,7 @@
               fromQuat: d.mesh.quaternion.clone(),
               toQuat: targetQuat,
               fromScale: d.mesh.scale.x,
-              toScale: 0.84,
+              toScale: 0.8,
               arcHeight: 1.45,
             };
           }
@@ -1085,10 +1074,9 @@
         this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-        // 1) Check if user tapped the 3D cup
+        // 1) If 3D cup is on the table, tapping the cup or anywhere on the rolling surface grabs it!
         if (this.cupGroup.visible && (this.cupMode === 'idle' || this.cupMode === 'physics')) {
-          const cupHits = this.raycaster.intersectObject(this.cupGroup, true);
-          if (cupHits.length > 0 && typeof this.callbacks.onCupPointerDown === 'function') {
+          if (typeof this.callbacks.onCupPointerDown === 'function') {
             this.callbacks.onCupPointerDown(e);
             return;
           }

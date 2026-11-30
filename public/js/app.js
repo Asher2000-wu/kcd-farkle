@@ -44,11 +44,9 @@
     selectionText: $('selection-text'),
     turnScoreValue: $('turn-score-value'),
 
-    btnRoll: $('btn-roll'),
     dualActions: $('dual-actions'),
     btnKeepRoll: $('btn-keep-roll'),
     btnBank: $('btn-bank'),
-    opponentWait: $('opponent-wait'),
 
     rulesModal: $('rules-modal'),
     btnCloseRules: $('btn-close-rules'),
@@ -191,30 +189,30 @@
     }, 340);
   }
 
-  function runQuickShakeAndCommit() {
-    if (!canLocalPlayerRoll()) return;
+  function lockAndPrepareCup() {
+    if (!roomState || isRollingAnim) return;
+    const g = roomState.game;
+    if (g.currentTurn !== yourIndex || g.phase !== 'selecting' || !g.selectionValid) return;
     SoundFX.unlock();
-    isRollingAnim = true;
     hideDramaticStamp();
-    if (scene3d) scene3d.clearRolledDice();
-    els.statusBanner.textContent = '摇骰中...';
 
-    const beats = [
-      { t: 0,   ax: -12, ay: 5,  int: 0.72 },
-      { t: 170, ax: 14,  ay: -5, int: 0.88 },
-      { t: 340, ax: -11, ay: 6,  int: 0.8 },
-      { t: 500, ax: 9,   ay: -4, int: 0.65 },
-    ];
-    beats.forEach((b) => {
-      setTimeout(() => {
-        driveCupMotion(b.ax, b.ay, b.int, true);
-        sendShakePulse(b.ax, b.ay, b.int);
-      }, b.t);
-    });
-
-    setTimeout(() => {
-      commitRollAction();
-    }, 660);
+    if (mode === 'online') {
+      sendWS({ type: 'lock_for_roll' });
+    } else {
+      const lock = localLockSelection();
+      if (!lock.ok) return;
+      g.phase = 'ready';
+      g.lastEvent = lock.hotDice
+        ? { type: 'hot_dice', by: 0, message: '热骰！6 颗骰子已入盅，请亲自摇骰！' }
+        : { type: 'lock', by: 0, message: `已收好计分骰，请摇晃手机或骰盅（剩 ${g.remainingCount} 颗）` };
+      if (lock.hotDice) {
+        showDramaticStamp('热骰！6颗入盅', true, 1200);
+        SoundFX.playHotDice();
+      } else {
+        SoundFX.playSelect(true);
+      }
+      renderGame();
+    }
   }
 
   // ==================== HOLD / DRAG-TO-SHAKE ====================
@@ -750,40 +748,34 @@
     const displayTurnScore = g.turnScore + (g.selectionValid ? g.selectionScore : 0);
     els.turnScoreValue.textContent = displayTurnScore;
 
-    // Bottom Action Bar
-    els.btnRoll.classList.add('hidden');
-    els.dualActions.classList.add('hidden');
-    els.opponentWait.classList.add('hidden');
-
+    // Permanent Dual Action Buttons (never jump or hide)
     if (g.phase === 'gameover') {
+      els.btnKeepRoll.disabled = true;
+      els.btnBank.disabled = true;
       showGameOverModal();
       return;
     } else {
       els.gameoverModal.classList.add('hidden');
     }
 
-    if (!isMyTurn) {
-      els.opponentWait.classList.remove('hidden');
-      els.opponentWait.textContent = `等待 ${roomState.players[g.currentTurn].name} 操作...`;
-    } else if (g.phase === 'ready') {
-      els.btnRoll.classList.remove('hidden');
-      els.btnRoll.textContent = `按住晃动摇骰 / 摇晃手机 (${g.remainingCount}颗)`;
-    } else if (g.phase === 'selecting') {
-      els.dualActions.classList.remove('hidden');
+    const totalBank = g.turnScore + (g.selectionValid ? g.selectionScore : 0);
+    const canKeepRoll = isMyTurn && g.phase === 'selecting' && g.selectionValid;
+    const canBank =
+      isMyTurn &&
+      ((g.phase === 'selecting' && g.selectionValid) || (g.phase === 'ready' && g.turnScore > 0));
+
+    els.btnKeepRoll.disabled = !canKeepRoll;
+    if (canKeepRoll) {
       const leftAfter = g.rolledDice.length - g.selectedIndices.length;
-      const totalBank = g.turnScore + (g.selectionValid ? g.selectionScore : 0);
-
-      els.btnKeepRoll.disabled = !g.selectionValid;
-      els.btnKeepRoll.textContent = g.selectionValid
-        ? (leftAfter === 0 ? '🔥 热骰！6颗重掷' : `继续摇 (剩${leftAfter}颗)`)
+      els.btnKeepRoll.textContent = leftAfter === 0 ? '🔥 热骰！收骰重摇' : `继续摇 (剩${leftAfter}颗)`;
+    } else {
+      els.btnKeepRoll.textContent = isMyTurn && g.phase === 'ready'
+        ? `请摇骰 (${g.remainingCount}颗)`
         : '继续摇';
-
-      els.btnBank.disabled = !g.selectionValid;
-      els.btnBank.textContent = g.selectionValid ? `见好就收 (+${totalBank})` : '见好就收';
-    } else if (g.phase === 'farkle') {
-      els.opponentWait.classList.remove('hidden');
-      els.opponentWait.textContent = 'FARKLE！即将切换回合...';
     }
+
+    els.btnBank.disabled = !canBank;
+    els.btnBank.textContent = canBank ? `见好就收 (+${totalBank})` : '见好就收';
   }
 
   function showGameOverModal() {
@@ -947,20 +939,21 @@
   els.btnCancelRoom.addEventListener('click', exitToLobby);
   els.btnExitGame.addEventListener('click', exitToLobby);
 
-  els.btnRoll.addEventListener('pointerdown', startHoldShake);
   window.addEventListener('pointermove', moveHoldShake);
   window.addEventListener('pointerup', endHoldShake);
   window.addEventListener('pointercancel', endHoldShake);
 
   els.btnKeepRoll.addEventListener('click', () => {
-    if (!canLocalPlayerRoll()) return;
-    runQuickShakeAndCommit();
+    lockAndPrepareCup();
   });
 
   els.btnBank.addEventListener('click', () => {
     if (!roomState || isRollingAnim) return;
     const g = roomState.game;
-    if (g.currentTurn !== yourIndex || !g.selectionValid) return;
+    const ok =
+      g.currentTurn === yourIndex &&
+      ((g.phase === 'selecting' && g.selectionValid) || (g.phase === 'ready' && g.turnScore > 0));
+    if (!ok) return;
     SoundFX.unlock();
     if (mode === 'online') {
       sendWS({ type: 'bank' });
